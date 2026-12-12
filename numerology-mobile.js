@@ -2,10 +2,11 @@ import {listOrderedPeople as listPeople} from './person-store.js';
 // Compact numerology presentation; calculations and interpretation copy stay in their original modules.
 export function installNumerologyMobile(){
  if(!location.pathname.endsWith('destiny_book_web.html'))return;
- document.body.classList.add('nm-enabled');const context=document.querySelector('.mc-context'),row=context.querySelector('.mc-person-row'),modeRow=context.querySelector('.mc-mode-row'),report=document.getElementById('report');
- const back=document.createElement('a');back.className='nm-back';back.href='index.html#home';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
- const tabs=document.createElement('div');tabs.className='nm-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','灵数功能');modeRow.prepend(tabs);const map=new Map();for(const [hash,label]of [['life','生命灵数'],['match','关系合盘']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','tab');b.onclick=()=>{if(hash==='match'){location.href='relationship.html?module=life';return;}location.hash=hash;document.querySelector(`[data-view="${hash}"]`)?.click();};tabs.append(b);map.set(hash,b);}const syncTabs=()=>{for(const [hash,b]of map)b.setAttribute('aria-selected',String(location.hash==='#match'?hash==='match':hash==='life'));};window.addEventListener('hashchange',syncTabs);syncTabs();
- context.querySelector('.mc-settings').remove();
+ const context=document.querySelector('.mc-context'),row=context.querySelector('.mc-person-row'),modeRow=context.querySelector('.mc-mode-row'),report=document.getElementById('report');
+ const add=context.querySelector('.mc-new'),edit=context.querySelector('.mc-edit');
+ const map=new Map([...context.querySelectorAll('.nm-tabs button')].map(b=>[b.dataset.key,b]));
+ const syncTabs=()=>{for(const [hash,b]of map)b.setAttribute('aria-selected',String(location.hash==='#match'?hash==='match':hash==='life'));};window.addEventListener('hashchange',syncTabs);syncTabs();
+ map.get('life').onclick=()=>{location.hash='life';document.querySelector('[data-view="life"]')?.click();};
  const match=document.getElementById('matchView'),pairChoice=document.createElement('div');pairChoice.className='nm-pair-choice';pairChoice.innerHTML='<label>人物一<select aria-label="合盘人物一"></select></label><span aria-hidden="true">×</span><label>人物二<select aria-label="合盘人物二"></select></label><p role="status" hidden></p>';row.insertBefore(pairChoice,add);
  const savePair=document.createElement('button');savePair.type='button';savePair.className='nm-save-pair';savePair.textContent='保存';savePair.onclick=()=>{const original=match.querySelector('#savePair');if(original){try{original.click();savePair.textContent='已保存';}catch(error){notice.textContent='保存失败：'+error.message;notice.hidden=false;}}};row.insertBefore(savePair,add);
  const selectors=[...pairChoice.querySelectorAll('select')],people=listPeople().filter(p=>p.birth.date.gregorian),notice=pairChoice.querySelector('p');modeRow.after(notice);
@@ -18,7 +19,7 @@ export function installNumerologyMobile(){
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function decorate(){
   if(!report.querySelector('#core')||report.querySelector('.nm-unified'))return;
-  const date=document.getElementById('birthDate').value;let result;try{result=window.Numerology.calculate(date,new Date().getFullYear());}catch{return;}
+  const result=report.numerologyResult;if(!result)return;
   const C=window.NumerologyContent;
   const entries=[['lifePath','生命路径'],['birthday','生日数'],['attitude','态度数'],['birthYear','出生年数']];
   const retained=document.createElement('div');retained.hidden=true;retained.className='nm-retained-content';

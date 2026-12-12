@@ -12,11 +12,25 @@ const scripts=new Map(),sceneKey='magiclore_pair_scene_v1';
 let moduleId,state,people,pairs,historyRows,sequence=0;
 function script(path){
   if(!scripts.has(path))scripts.set(path,new Promise((resolve,reject)=>{
-    const node=document.createElement('script');node.src=path;node.onload=resolve;
+    const node=document.createElement('script');node.async=false;node.src=path;node.onload=resolve;
     node.onerror=()=>{scripts.delete(path);node.remove();reject(Error('资源未能加载，请重试。'));};
     document.head.append(node);
   }));
   return scripts.get(path);
+}
+// Start transfers together but execute in dependency order. A failed parent
+// must not leave a partially initialized child marked as successfully loaded.
+async function dependencies(paths){
+  const hints=[];
+  if(location.protocol!=='file:'){
+    for(const path of paths.slice(1)){
+      if(scripts.has(path))continue;
+      const hint=document.createElement('link');hint.rel='preload';hint.as='script';hint.href=path;
+      document.head.append(hint);hints.push(hint);
+    }
+  }
+  try{for(const path of paths)await script(path);}
+  finally{for(const hint of hints)hint.remove();}
 }
 function readState(key,store){
   try{return JSON.parse(store.getItem(key));}catch{return null;}
@@ -135,10 +149,8 @@ async function renderAnalysis(host,getInput,run){
   const inputs=[getInput('a',system),getInput('b',system)];
   if(view.topic==='luck'&&inputs.some(p=>Number(p.date.slice(0,4))>options.year)){output.textContent='请选择双方出生年份之后或当年的立春年度。';return;}
   output.textContent='正在计算双方命盘…';
-  if(system==='vedic')await script('vendor/astronomy-engine.min.js');
-  if(system==='bazi'&&location.protocol==='file:')await script('bazi_app.js');
-  if(run!==sequence)return;
-  await script('relationship-'+system+'.js');if(run!==sequence)return;
+  const deps=system==='vedic'?['vendor/astronomy-engine.min.js']:location.protocol==='file:'?['bazi_app.js']:[];
+  await dependencies([...deps,'relationship-'+system+'.js']);if(run!==sequence)return;
   const api=system==='bazi'?globalThis.MagicLorePairBazi:globalThis.MagicLorePairVedic;
   const charts=await Promise.all(inputs.map(p=>api.snapshot(p)));if(run!==sequence)return;
   output.replaceChildren();api.render(output,view.topic,charts,options);
@@ -164,8 +176,10 @@ async function render(){
       const inner=state.chart==='compareB'?'B':'A',outer=inner==='A'?'B':'A';
       $('layers').textContent='内圈 '+inner+' · '+displayName(state[inner.toLowerCase()])+' ｜ 外圈 '+outer+' · '+displayName(state[outer.toLowerCase()])+'，'+outer+' 星落 '+inner+' 宫 · 回归黄道／Placidus';
       host.textContent='正在加载星盘…';
-      await script('vendor/astronomy-engine.min.js');if(run!==sequence)return;
       const spec=pairDerived[state.chart];
+      const deps=['vendor/astronomy-engine.min.js'];
+      if(!spec)deps.push('relationship-western.js');
+      await dependencies(deps);if(run!==sequence)return;
       if(spec){
         $('kind').textContent=spec.label;
         $('layers').textContent='A · '+displayName(state.a)+' × B · '+displayName(state.b);
@@ -175,14 +189,13 @@ async function render(){
           save(fields){(state.targets??={})[state.chart]=fields;remember();}
         });
       }else{
-        await script('relationship-western.js');if(run!==sequence)return;
         MagicLoreSynastry.renderComparison(host,inputs,inner);
       }
       [...host.querySelectorAll('details')].forEach((el,i)=>{el.open=!!state.tables?.[state.chart]?.[i];});
     }else{
       const dates=legacy?[legacy.isoA,legacy.isoB]:[getInput('a','life').date,getInput('b','life').date];
       host.textContent='正在加载灵数…';
-      for(const path of ['numerology_core.js','numerology_content.js','relationship_content.js','relationship_engine.js','relationship_ui.js'])await script(path);
+      await dependencies(['numerology_core.js','numerology_content.js','relationship_content.js','relationship_engine.js','relationship_ui.js']);
       if(run!==sequence)return;host.replaceChildren();
       if(legacy)$('layers').textContent='历史生日 '+dates.join(' × ')+' · 选择对应人物后可关联。';
       RelationshipUI.openDates(...dates,legacy?null:[{id:state.a,name:displayName(state.a)},{id:state.b,name:displayName(state.b)}],state.life);

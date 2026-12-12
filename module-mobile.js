@@ -21,16 +21,25 @@ async function prepare(){
    }
    location.replace(next);return;
  }
+ const ready=(async()=>{
+   if(document.readyState!=='complete'&&!performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd){
+     await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+   }
+   // Let the final deferred initializers finish and paint the working controls first.
+   await new Promise(resolve=>setTimeout(resolve,0));
+   if(window.mlResourceFailed)throw Error('资源加载失败');
+   if((isBazi&&!window.magicLoreBazi)||(document.body.dataset.librarySystem&&!window.magiccatAstrology))throw Error('排盘引擎未就绪');
  installDetails();
 // Dynamic legacy styles must precede the mobile reading layer.
-document.head.append(document.querySelector('link[href="module-mobile.css"]'));
+const layer=document.querySelector('link[href="module-mobile.css"]');if(layer)document.head.append(layer);
 if(isBazi){const head=document.querySelector('.work-head small');if(head)head.textContent='MAGICLORE · 四柱与时间';
 for(const id of ['compare','debug']){const el=document.getElementById(id);if(!el)continue;const heading=el.previousElementSibling;if(heading?.tagName==='H2'){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=heading.textContent;heading.before(details);details.append(summary,el);heading.remove();}}
 const time=document.getElementById('timeSummary');if(time){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='出生时刻与时间换算';time.before(details);details.append(summary,time);const prev=details.previousElementSibling;if(prev?.tagName==='H2')prev.remove();}
 const chart=document.querySelector('.chart-wrap');if(chart){chart.tabIndex=0;chart.setAttribute('aria-label','四柱与运年命盘，可横向滚动查看扩展柱');}
 const luck=document.getElementById('luck');new MutationObserver(()=>{luck.querySelectorAll('.luck-row>div:not([role])').forEach(card=>{card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','查看'+card.textContent.trim()+'大运流年');card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};});}).observe(luck,{childList:true,subtree:true});}
-if(!isBazi&&window.magiccatAstrology){const form=document.getElementById('westernForm')||document.getElementById('birthForm');const edit=document.createElement('button');edit.type='button';edit.className='ml-secondary ml-edit-result';edit.textContent='修改出生信息';edit.hidden=location.hash!=='#report';edit.onclick=()=>location.hash='natal';header.after(edit);window.addEventListener('hashchange',()=>edit.hidden=location.hash!=='#report');form.addEventListener('submit',()=>{if(form.checkValidity()&&!(document.getElementById('formError')?.textContent||document.getElementById('wError')?.textContent))location.hash='report';});} const query=new URLSearchParams(location.search),store=query.get('mlStore'),index=query.get('mlArchive');if(store&&index!==null){try{if(!(store in STORES))throw Error('未知档案体系');const rows=read(store),ref=query.get('mlRef'),record=ref?rows.find(row=>archiveRef(row)===ref):rows[Number(index)];if(!record)throw Error('档案已移动或不存在');if(isBazi){window.magicLoreBazi?.restore(record.input);}else if(window.magiccatAstrology){let input=record.input;if(store==='birth'){const {birthOffset}=await loadBirthOffset();const offset=birthOffset(input);input={...window.magiccatAstrology.getInput(),...input,offset,timezoneOffset:offset};}window.magiccatAstrology.openNatal?.(input);if(!window.magiccatAstrology.openNatal)window.magiccatAstrology.restore(input);location.hash='report';window.dispatchEvent(new Event('magiccat-place-restored'));}else if(store==='relationship'){window.RelationshipUI.restore(record);}else{document.querySelector('[data-view="life"]')?.click();document.getElementById('birthDate').value=record.iso||record.input?.date;document.getElementById('birthForm').requestSubmit();}}catch(e){const p=document.createElement('p');p.className='ml-warning';p.textContent='无法带入档案：'+e.message;header.after(p);}}
-const previous=await installChartContext({header,nav});
+if(!isBazi&&window.magiccatAstrology){const form=document.getElementById('westernForm')||document.getElementById('birthForm');const edit=document.createElement('button');edit.type='button';edit.className='ml-secondary ml-edit-result';edit.textContent='修改出生信息';edit.hidden=location.hash!=='#report';edit.onclick=()=>location.hash='natal';header.after(edit);window.addEventListener('hashchange',()=>edit.hidden=location.hash!=='#report');form.addEventListener('submit',()=>{if(form.checkValidity()&&!(document.getElementById('formError')?.textContent||document.getElementById('wError')?.textContent))location.hash='report';});} const query=new URLSearchParams(location.search),store=query.get('mlStore'),index=query.get('mlArchive');if(store&&index!==null){try{if(!(store in STORES))throw Error('未知档案体系');const rows=read(store),ref=query.get('mlRef'),record=ref?rows.find(row=>archiveRef(row)===ref):rows[Number(index)];if(!record)throw Error('档案已移动或不存在');if(isBazi){await window.magicLoreBazi?.restore(record.input);}else if(window.magiccatAstrology){let input=record.input;if(store==='birth'){const {birthOffset}=await loadBirthOffset();const offset=birthOffset(input);input={...window.magiccatAstrology.getInput(),...input,offset,timezoneOffset:offset};}window.magiccatAstrology.openNatal?.(input);if(!window.magiccatAstrology.openNatal)window.magiccatAstrology.restore(input);location.hash='report';window.dispatchEvent(new Event('magiccat-place-restored'));}else if(store==='relationship'){window.RelationshipUI.restore(record);}else{document.querySelector('[data-view="life"]')?.click();document.getElementById('birthDate').value=record.iso||record.input?.date;document.getElementById('birthForm').requestSubmit();}}catch(e){const p=document.createElement('p');p.className='ml-warning';p.textContent='无法带入档案：'+e.message;header.after(p);}}
+ })();
+const previous=await installChartContext({header,nav,ready});
 if(location.pathname.endsWith('destiny_book_web.html')){const {installNumerologyMobile}=await import('./numerology-mobile.js');installNumerologyMobile();}
 if(location.pathname.endsWith('vedic_web.html')){const {installVedicMobile}=await import('./vedic-mobile.js');installVedicMobile();}
 if(isBazi){const {installBaziMobile}=await import('./bazi-mobile.js');installBaziMobile();}
@@ -43,11 +52,22 @@ if(previous){
  if(previous.data)document.querySelector('.vm-data [data-data="'+CSS.escape(previous.data)+'"]')?.click();
  if(previous.bazi==='参考')document.querySelector('.bm-tabs button:nth-child(2)')?.click();
 }
-for(const button of document.querySelectorAll('.mc-new')){button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';button.setAttribute('aria-label','新建人物档案');}
 
 }
-const originalPrepare=prepare;prepare=async()=>{try{await originalPrepare();document.body.dataset.mlReady='true';document.querySelector('.ml-startup')?.remove();}catch(error){console.error('移动端初始化失败',error);const startup=document.querySelector('.ml-startup');if(startup){startup.textContent='页面未能打开，请重新加载。';const retry=document.createElement('button');retry.type='button';retry.textContent='重新加载';retry.onclick=()=>location.reload();startup.append(retry);}}};
-// Wait for legacy DOM initializers, not images or optional background resources.
-if(document.readyState==='complete'||performance.getEntriesByType('navigation')[0]?.domContentLoadedEventStart)prepare();else document.addEventListener('DOMContentLoaded',()=>setTimeout(prepare,0),{once:true});
+const originalPrepare=prepare;
+async function start(){
+ try{
+   await originalPrepare();document.body.dataset.mlReady='true';
+   document.querySelector('.ml-startup')?.remove();
+ }catch(error){
+   console.error('移动端初始化失败',error);
+   const startup=document.querySelector('.mc-status')||document.querySelector('.ml-startup');
+   if(startup){
+     startup.hidden=false;startup.textContent='排盘资源未能加载，请检查网络后重试。';
+     const retry=document.createElement('button');retry.type='button';retry.textContent='重新加载';retry.onclick=()=>location.reload();startup.append(retry);
+   }
+ }
+}
+start();
 window.addEventListener('error',event=>{if(/quota|storage|档案|JSON/i.test(event.message||'')){const p=document.createElement('p');p.className='ml-warning';p.setAttribute('role','alert');p.textContent='保存未完成，请先导出备份并检查设备存储空间。';header.after(p);}});
 registerPWA();

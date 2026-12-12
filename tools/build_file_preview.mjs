@@ -1,5 +1,69 @@
 // Compatibility outputs share the exact sources and algorithms of the HTTP entries.
 import {build} from 'esbuild';
+import {readFile,writeFile} from 'node:fs/promises';
+
+// Preserve the original cascade. Module overrides remain the last layer on single charts.
+const pageStyles={
+ "western-page": [
+  "library_themes",
+  "western",
+  "china_place_picker",
+  "library_home",
+  "astro_form_format",
+  "mobile",
+  "home",
+  "western-mobile",
+  "chart-navigation",
+  "derived",
+  "typography"
+ ],
+ "bazi-page": [
+  "bazi_layout",
+  "china_place_picker",
+  "bazi_place_picker",
+  "mobile",
+  "home",
+  "bazi-mobile",
+  "typography"
+ ],
+ "vedic-page": [
+  "china_place_picker",
+  "library_home",
+  "astro_form_format",
+  "mobile",
+  "home",
+  "vedic-mobile",
+  "typography",
+  "vedic_themes",
+  "vedic_reading",
+  "vedic_relations",
+  "vedic_interpretation",
+  "vedic_reader",
+  "vedic_house_fullscreen"
+ ],
+ "life-page": [
+  "library_home",
+  "mobile",
+  "home",
+  "numerology-mobile",
+  "typography"
+ ],
+ "pair-page": [
+  "western",
+  "mobile",
+  "home",
+  "module-mobile",
+  "numerology-mobile",
+  "typography",
+  "chart-navigation",
+  "relationship",
+  "derived"
+ ]
+};
+for(const [page,layers] of Object.entries(pageStyles)){
+  const parts=await Promise.all(layers.map(layer=>readFile(layer+'.css','utf8')));
+  await writeFile(page+'.css',parts.map(part=>part.trimEnd().replace(/[ \t]+$/gm,'')).join('\n')+'\n');
+}
 for(const entry of ['app','module-mobile','relationship'])await build({entryPoints:[`${entry}.js`],outfile:`${entry}.file.js`,bundle:true,format:'iife',platform:'browser',target:'safari15.4',minify:true,legalComments:'eof',external:['./civil-offset.js','./profile-calendar.js']});
 await build({entryPoints:['src/civil-offset.js'],outfile:'civil-offset.file.js',bundle:true,format:'iife',globalName:'MagicLoreCivilOffset',platform:'browser',target:'safari15.4',minify:true,legalComments:'eof'});
 

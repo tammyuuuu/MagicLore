@@ -2,8 +2,44 @@ import {CHART_SYSTEMS,chartURL,chartProfileInput} from './chart-profile.js';
 import {listOrderedPeople,ensureDefaultPerson,getPerson,getSelectedPerson,selectPerson,watchPeople} from './person-store.js';
 import {PROFILE_ORDER_KEY} from './profile-order.js';
 import {homeIcon} from './home-icons.js';
-import {singleDerived} from './chart-navigation.js';
-export async function installChartContext({header,nav}){
+import {chartNavigation,singleDerived} from './chart-navigation.js';
+const tabLists={
+ bazi:['八字功能',['basic','基础'],['reference','参考']],
+ vedic:['印占分盘',['D1','D1 本命'],['D9','D9'],['D2','D2'],['D10','D10'],['transit','行运']],
+ life:['灵数功能',['life','生命灵数'],['match','关系合盘']]
+};
+// Build the actual controls once. A selection made while the engine loads wins over the saved view.
+function mountControls(panel,system,view){
+ const prefix={western:'mw',vedic:'vm',bazi:'bm',life:'nm'}[system];
+ document.body.classList.add(prefix+'-enabled');
+ const row=panel.querySelector('.mc-person-row'),mode=panel.querySelector('.mc-mode-row');
+ const back=document.createElement('a');back.className=prefix+'-back';back.href='index.html#home';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);
+ const edit=panel.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
+ const add=panel.querySelector('.mc-new');add.setAttribute('aria-label','新建人物档案');
+ add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+ const tabs=document.createElement('div');mode.prepend(tabs);
+ if(system!=='vedic')panel.querySelector('.mc-settings').remove();
+ if(system==='western'){
+   const selected=()=>['transit','relocation',...singleDerived.map(([id])=>id)].includes(location.hash.slice(1))?location.hash.slice(1):'report';
+   const sync=chartNavigation(tabs,'single',selected(),id=>{if(!document.body.dataset.mlReady)view.hash='#'+id;location.hash=id;});
+   window.addEventListener('hashchange',()=>{if(location.hash!=='#natal')sync(selected());});
+   return;
+ }
+ const [title,...items]=tabLists[system];
+ tabs.className=prefix+'-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',title);
+ for(const [key,label] of items){
+   const button=document.createElement('button');button.type='button';button.setAttribute('role','tab');button.dataset.key=key;
+   button.textContent=label;button.setAttribute('aria-selected',String(key===items[0][0]));
+   button.onclick=()=>{
+     if(key==='match'){location.href='relationship.html?module=life';return;}
+     for(const item of tabs.children)item.setAttribute('aria-selected',String(item===button));
+     if(system==='bazi')view.bazi=label;
+     if(system==='vedic'){view.hash=key==='transit'?'#transit':'#report';view.varga=key;}
+   };
+   tabs.append(button);
+ }
+}
+export async function installChartContext({header,nav,ready}){
  const system=CHART_SYSTEMS.find(r=>location.pathname.endsWith(r[1]))?.[0];if(!system)return;
  ensureDefaultPerson();
  document.body.classList.add('mc-enabled');
@@ -35,8 +71,13 @@ export async function installChartContext({header,nav}){
  const updateNav=()=>{nav.innerHTML=CHART_SYSTEMS.map(([key,page,label,icon])=>`<a href="${chartURL(key,activeId)}" ${key===system?'aria-current="page"':''}><span>${homeIcon(icon)}</span>${label}</a>`).join('');};
  nav.setAttribute('aria-label','排盘体系');
  const modes=system==='western'?[['report','本命盘'],['transit','行运盘'],['relocation','重置盘']]:system==='vedic'?[['report','本命盘'],['transit','行运盘']]:system==='life'?[['life','生命灵数'],['match','关系合盘']]:[['chart','八字命盘']];
- const menu=panel.querySelector('.mc-settings-menu');for(const [hash,label]of modes){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{if(system==='bazi'){document.querySelector('[data-module="chart"]')?.click();}else location.hash=hash;panel.querySelector('details').open=false;};menu.append(b);}
- if(system==='western'||system==='vedic'){const b=document.createElement('button');b.type='button';b.textContent='排盘参数';b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};menu.append(b);}
+ const pending={};let loading=true;
+ mountControls(panel,system,pending);
+ if(system==='vedic'){
+   const b=document.createElement('button');b.type='button';b.textContent='排盘参数';
+   b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};
+   panel.querySelector('.mc-settings-menu').append(b);
+ }
  const updateMode=()=>{const hash=location.hash.slice(1),choices=system==='western'?[...modes,...singleDerived]:modes;panel.querySelector('.mc-current-mode').textContent=(hash==='natal'?'排盘参数':choices.find(([key])=>key===hash)?.[1])||modes[0][1];};window.addEventListener('hashchange',updateMode);updateMode();
  const refresh=()=>{const selected=choice.value;choice.replaceChildren(new Option('选择档案',''));try{for(const person of listOrderedPeople())choice.append(new Option(person.name,person.id));choice.value=selected;}catch(e){message.textContent=e.message;message.hidden=false;}};refresh();
  const facts=p=>JSON.stringify([p?.birth,system==='bazi'&&p?.sex,system==='western'&&p?.residence]);
@@ -49,10 +90,11 @@ export async function installChartContext({header,nav}){
      const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
    }
    activeFacts=facts(getPerson(id));
-   if(system!=='life'){for(let count=0;count<100&&!((system==='bazi'?window.magicLoreBazi:window.magiccatAstrology));count++)await new Promise(resolve=>setTimeout(resolve,50));}
+   if(loading){message.textContent='正在加载排盘资源…';message.hidden=false;return;}
+   await new Promise(resolve=>setTimeout(resolve,0));
    if(run!==sequence)return;
    const api=system==='bazi'?window.magicLoreBazi:window.magiccatAstrology;
-   const previous=external?{hash:location.hash}:readView(system,id);
+   const previous=external?{hash:location.hash}:{...readView(system,id),...pending};
    const derived=system==='western'&&!old&&(derivedHashes.includes(location.hash)?location.hash:derivedHashes.includes(previous.hash)?previous.hash:null);
    if(derived)location.hash=derived;
    const input=chartProfileInput(id,system,api?.getInput?.()||{});
@@ -60,14 +102,14 @@ export async function installChartContext({header,nav}){
      const form=document.querySelector('.library-transit-form');
      for(const name of ['transitDate','transitTime','transitOffset'])if(previous[name]&&form?.elements.namedItem(name))form.elements.namedItem(name).value=previous[name];
    }
-   if(system==='bazi'){if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');api.restore(input);}
+   if(system==='bazi'){if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');await api.restore(input);if(run!==sequence)return;}
    else if(system==='life'){document.querySelector('[data-view="life"]')?.click();document.getElementById('birthDate').value=input.date;document.getElementById('birthForm').requestSubmit();if(location.hash!=='#match')location.hash='life';}
    else{if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');const offsetField=document.getElementById(system==='western'?'wOffset':'timezone'),offsetValue=system==='western'?input.offset:input.timezoneOffset;if(offsetField?.tagName==='SELECT'&&![...offsetField.options].some(o=>o.value===offsetValue))offsetField.append(new Option('UTC'+offsetValue,offsetValue));if(derived){api.restore(input);deferredNatal={api,input};}else if(api.openNatal)api.openNatal(input);else api.restore(input);location.hash=derived||(!old&&['#transit','#relocation','#report'].includes(previous.hash)?previous.hash:'report');window.dispatchEvent(new Event('magiccat-place-restored'));}
    document.body.dataset.mcProfile='ready';updateMode();
    for(const select of document.querySelectorAll('.library-transit-archive select,.relocation-form>label>select'))select.value='';
-  }catch(e){document.body.dataset.mcProfile='incomplete';message.textContent=e.message;message.hidden=false;}
+  }catch(e){if(run!==sequence)return;document.body.dataset.mcProfile='incomplete';message.textContent=e.message;message.hidden=false;}
  }
- choice.onchange=()=>{if(!choice.value){selectPerson(null);const url=new URL(location.href);url.searchParams.delete('mlPerson');history.replaceState(null,'',url);}apply(choice.value);};
+ choice.onchange=()=>{if(choice.value===activeId&&document.body.dataset.mcProfile==='ready')return;if(!choice.value){selectPerson(null);const url=new URL(location.href);url.searchParams.delete('mlPerson');history.replaceState(null,'',url);}apply(choice.value);};
  function reconcile(){
    refresh();
    if(!activeId)return;
@@ -86,5 +128,12 @@ export async function installChartContext({header,nav}){
  let initial=new URLSearchParams(location.search).get('mlPerson');if(!initial&&!old){try{initial=getSelectedPerson()?.id;}catch{}}
  if(!old&&!initial&&(system==='western'||system==='vedic')&&!location.hash)location.hash='report';
  await apply(initial||'');
- return !old&&initial?readView(system,initial):null;
+ document.body.dataset.mlShell='true';
+ document.querySelector('.ml-startup')?.remove();
+ await ready;
+ loading=false;
+ const previous=!old&&activeId?{...readView(system,activeId),...pending}:null;
+ if(activeId)await apply(activeId);
+ for(const key of Object.keys(pending))delete pending[key];
+ return previous;
 }

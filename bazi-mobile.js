@@ -1,18 +1,40 @@
 // Compact Bazi presentation; all pillars and fortune interactions reuse existing DOM.
 export function installBaziMobile(){
  if(!location.pathname.endsWith('bazi_web.html'))return;
- document.body.classList.add('bm-enabled');const context=document.querySelector('.mc-context'),row=context.querySelector('.mc-person-row'),modeRow=context.querySelector('.mc-mode-row'),menu=context.querySelector('.mc-settings-menu');
- const back=document.createElement('a');back.className='bm-back';back.href='index.html#home';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
+ const context=document.querySelector('.mc-context');
  const form=document.getElementById('form'),chart=document.getElementById('chart'),overview=chart.closest('.bazi-overview'),resultArea=overview.parentElement,workspace=resultArea.parentElement,rail=document.querySelector('.layout>aside');
  const reference=document.createElement('section');reference.className='bm-reference';reference.hidden=true;workspace.append(reference);
- const tabs=document.createElement('div');tabs.className='bm-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','八字功能');modeRow.prepend(tabs);let current='basic';
+ let current='basic';
  const buttons=new Map();function mark(key){current=key;for(const [id,button]of buttons)button.setAttribute('aria-selected',String(id===key));}
  let renderedReading=null;
- function ensureReading(){const r=window.pendingBaziReading||window.magicLoreBazi?.getResult();if(r&&r!==renderedReading){window.renderBaziReadingNow(r);renderedReading=r;moveReferences();}}
+ const resources=new Map();
+ function load(path){
+   if(!resources.has(path))resources.set(path,new Promise((resolve,reject)=>{
+     const node=document.createElement('script');node.src=path;node.onload=resolve;
+     node.onerror=()=>{resources.delete(path);node.remove();reject(Error('参考资料加载失败'));};
+     document.head.append(node);
+   }));
+   return resources.get(path);
+ }
+ const status=document.createElement('p');status.setAttribute('role','status');reference.append(status);
+ async function ensureReading(){
+   const r=window.pendingBaziReading||window.magicLoreBazi?.getResult();
+   if(!r||r===renderedReading)return;
+   status.hidden=false;status.textContent='正在加载参考资料…';
+   try{
+     await Promise.all([load('bazi_judgment.js'),load('bazi_methods.js')]);
+     if(current!=='reference'||r!==window.magicLoreBazi.getResult()||renderedReading===r)return;
+     window.renderBaziReadingNow(r);renderedReading=r;moveReferences();status.hidden=true;
+   }catch(error){
+     status.textContent=error.message+' ';const retry=document.createElement('button');retry.textContent='重试';retry.onclick=ensureReading;status.append(retry);
+   }
+ }
  window.addEventListener('bazi-reading-updated',()=>{if(current==='reference')ensureReading();});
  function view(key){mark(key);reference.hidden=key!=='reference';rail.querySelector('[data-module="chart"]').click();if(key==='reference'){ensureReading();resultArea.hidden=true;form.hidden=true;}}
- for(const [key,label]of [['basic','基础'],['reference','参考']]){const button=document.createElement('button');button.type='button';button.setAttribute('role','tab');button.textContent=label;button.onclick=()=>view(key);buttons.set(key,button);tabs.append(button);}mark('basic');
- context.querySelector('.mc-settings').remove();
+ for(const button of context.querySelectorAll('.bm-tabs button')){
+   const key=button.dataset.key;button.onclick=()=>view(key);buttons.set(key,button);
+ }
+ mark('basic');
  // The original form remains internal input state for the unchanged calculator.
  form.hidden=true;form.style.setProperty('display','none','important');
  const wrap=chart.closest('.chart-wrap'),time=document.getElementById('timeSummary'),timeDetails=time.closest('details'),birth=document.createElement('details'),birthLine=document.createElement('summary');birth.className='bm-birth';birthLine.setAttribute('aria-label','出生时间与换算详情');birth.append(birthLine);overview.before(birth);birth.append(time);if(timeDetails)timeDetails.remove();

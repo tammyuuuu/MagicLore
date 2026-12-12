@@ -1,3 +1,4 @@
+import './patternBridge.js';
 import { calculateBaziWithPatterns as calculateBazi } from '../services/analyzeBazi.js';
 import { STEM_BY_NAME, BRANCH_BY_NAME } from '../data/fundamentals.js';
 import { getHiddenStems } from '../data/hiddenStems.js';
@@ -88,7 +89,7 @@ const import_lunar_javascript={default:lunar};
     if(window.renderBaziReading)window.renderBaziReading(r);
     $("timeSummary").innerHTML = `<div><b>\u516C\u5386</b>${esc(r.calendar.gregorian)}</div><div><b>\u519C\u5386</b>${esc(r.calendar.lunar)}</div><div><b>\u6807\u51C6\u65F6\u95F4</b>${esc(r.normalizedTime.civil)} \xB7 UTC${r.normalizedTime.utcOffsetSeconds / 3600 >= 0 ? "+" : ""}${r.normalizedTime.utcOffsetSeconds / 3600}</div><div><b>\u771F\u592A\u9633\u65F6</b>${esc(r.normalizedTime.trueSolarTime)} ${r.options.trueSolarTime ? "\uFF08\u5F53\u524D\u91C7\u7528\uFF09" : "\uFF08\u672A\u91C7\u7528\uFF09"}</div><div><b>\u4FEE\u6B63</b>\u7ECF\u5EA6 ${f(r.normalizedTime.longitudeCorrectionMinutes)} \u5206 + \u5747\u65F6\u5DEE ${f(r.normalizedTime.equationOfTimeMinutes)} \u5206</div>`;
     const row = (n, fn) => `<tr><th>${n}</th>${order.map((k) => `<td>${fn(r.calculatedResult[k], k)}</td>`).join("")}</tr>`;
-    $("chart").innerHTML = `<thead><tr><th></th>${order.map((k) => `<th>${labels[k]}</th>`).join("")}</tr></thead><tbody>${row("\u5341\u795E", (p, k) => k === "day" ? "<em>\u65E5\u4E3B</em>" : esc(p.tenGod))}${row("\u5929\u5E72", (p) => `<strong class="stem element-${p.stemAttributes.element}">${p.stem}</strong><small>${p.stemAttributes.polarity}${p.stemAttributes.element}</small>`)}${row("\u5730\u652F", (p) => `<strong class="branch element-${p.branchAttributes.element}">${p.branch}</strong><small>${p.branchAttributes.polarity}${p.branchAttributes.element}</small>`)}${row("\u85CF\u5E72", (p) => p.hiddenStems.map((x) => `<span class="element-${x.element}">${x.stem}</span><small>${x.tenGod}</small>`).join("<br>"))}${row("\u7EB3\u97F3", (p) => esc(p.nayin))}</tbody>`;
+    if(!window.renderBaziPlate)$("chart").innerHTML = `<thead><tr><th></th>${order.map((k) => `<th>${labels[k]}</th>`).join("")}</tr></thead><tbody>${row("\u5341\u795E", (p, k) => k === "day" ? "<em>\u65E5\u4E3B</em>" : esc(p.tenGod))}${row("\u5929\u5E72", (p) => `<strong class="stem element-${p.stemAttributes.element}">${p.stem}</strong><small>${p.stemAttributes.polarity}${p.stemAttributes.element}</small>`)}${row("\u5730\u652F", (p) => `<strong class="branch element-${p.branchAttributes.element}">${p.branch}</strong><small>${p.branchAttributes.polarity}${p.branchAttributes.element}</small>`)}${row("\u85CF\u5E72", (p) => p.hiddenStems.map((x) => `<span class="element-${x.element}">${x.stem}</span><small>${x.tenGod}</small>`).join("<br>"))}${row("\u7EB3\u97F3", (p) => esc(p.nayin))}</tbody>`;
     const ours = order.map((k) => r.calculatedResult[k].name).join(" / "), ref = order.map((k) => r.referenceResult.pillars[k]).join(" / ");
     $("compare").innerHTML = `<div><b>\u672C\u9879\u76EE\u7ED3\u679C</b><span>${ours}</span></div><div><b>lunar-javascript \u5BF9\u7167</b><span>${ref}</span></div><p class="${r.differences.length ? "bad" : "good"}">${r.differences.length ? "\u26A0 " + r.differences.map((d) => `${labels[d.pillar]}\uFF1A${d.calculated} \u2260 ${d.reference}`).join("\uFF1B") : "\u2713 \u56DB\u67F1\u4E00\u81F4"}</p>`;
     $("luck").innerHTML = `<p>\u987A\u9006\uFF1A${r.luckCycles.direction === "forward" ? "\u987A\u6392" : "\u9006\u6392"}\u3000\u8D77\u8FD0\u7EA6 ${r.luckCycles.startAgeYears.toFixed(2)} \u5C81\u3000\u8D77\u8FD0\u65E5\u671F ${r.luckCycles.startDate.slice(0, 10)}\u3000<mark>\u5F85\u4EBA\u5DE5\u9A8C\u8BC1</mark></p><div class="luck-row">${r.luckCycles.cycles.map((x) => `<div><strong>${x.pillar}</strong><span>${x.ageStart.toFixed(1)}\u2013${x.ageEnd.toFixed(1)} \u5C81</span><small>${x.startYear}\u2013${x.endYear}</small></div>`).join("")}</div>`;
@@ -187,21 +188,33 @@ const import_lunar_javascript={default:lunar};
     const d = new FormData(baziForm);
     return { gender: d.get("gender"), date: d.get("date"), time: d.get("time"), place: d.get("place"), timezoneId: d.get("timezoneId"), longitude: +d.get("longitude"), latitude: +d.get("latitude"), trueSolarTime: d.get("trueSolarTime") === "on", dayBoundaryRule: d.get("dayBoundaryRule") };
   }
-  function submit(e) {
+  let generation=0;
+  async function submit(e,restore=false) {
+    const run=++generation;
     e?.preventDefault();
     $("error").textContent = "";
     try {
-      activeResult = calculateBazi(inputSnapshot());
-      activeInputSignature=JSON.stringify(inputSnapshot());
+      const input=inputSnapshot(),result=calculateBazi(input);
+      if(restore){
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(run!==generation)return;
+      }
+      activeResult=result;
+      activeInputSignature=JSON.stringify(input);
       selectedCycleIndex = null;
       selectedYearIndex = null;
     selectedMonthPillar = null;
       render(activeResult);
+      if(restore){
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(run!==generation)return;
+      }
       renderExtendedChart(activeResult);
       baziForm.hidden = true;
       resultArea.hidden = false;
     } catch (err) {
       $("error").textContent = err.message;
+      if(restore)throw err;
     }
   }
   function archives() {
@@ -295,6 +308,6 @@ window.magicLoreBazi={restore(input){
   if(!input)throw Error('缺少出生资料');
   for(const [name,value] of Object.entries(input)){const field=baziForm.elements.namedItem(name);if(!field)continue;if(field.type==='checkbox')field.checked=!!value;else field.value=value;}
   window.dispatchEvent(new Event('magiccat-place-restored'));
-  showModule('chart');submit();
+  showModule('chart');return submit(null,true);
 },getInput:inputSnapshot,getResult:()=>activeResult};
 }

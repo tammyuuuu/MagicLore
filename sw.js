@@ -1,8 +1,9 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261212-stageA-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
-const core=['./','index.html','mobile.css','typography.css','home.css','home-icons.js','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.js','app.web.js','notes-store.js','notes-ui.js','notes-knowledge.js','notes.css','chart-profile.js','profiles-ui.js','person-editor.js','profile-birth-picker.js','profiles.css','person-store.js','profile-time.js','profile-calendar-loader.js','profile-store.js','pwa.js','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
-const belongs=key=>key.startsWith(PREFIX)||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
+const VERSION='20261212-stageB-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const core=['index.html','mobile.css','typography.css','home.css','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
+// Optional data packs have their own lifecycle; rotate only release caches here.
+const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   try{
   const shell=await caches.open(CORE);
@@ -42,7 +43,15 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
     if(active)previous=(await active.text())+'-visited';
   }catch{}
   if(!sources.includes(previous))previous=sources.filter(key=>key.endsWith('-visited')).pop();
-  if(previous){const old=await caches.open(previous),next=await caches.open(RUNTIME),paths=new Set();for(const request of await old.keys()){const path=new URL(request.url).pathname.slice(BASE.pathname.length);if(manifest.files[path])paths.add(path);for(const dependency of manifest.modules[path]||[])paths.add(dependency);}await Promise.all([...paths].map(path=>stage(path,next)));}
+  if(previous){
+    const old=await caches.open(previous),next=await caches.open(RUNTIME),paths=new Set();
+    for(const request of await old.keys()){
+      const path=new URL(request.url).pathname.slice(BASE.pathname.length);
+      if(manifest.files[path])paths.add(path);
+      for(const dependency of manifest.modules[path]||[])paths.add(dependency);
+    }
+    await Promise.all([...paths].filter(path=>!core.includes(path)).map(path=>stage(path,next)));
+  }
   }catch(error){await caches.delete(CORE);await caches.delete(RUNTIME);throw error;}
 })()));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE')self.skipWaiting();});
@@ -68,7 +77,7 @@ self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||url.origin!==BASE.origin||!url.pathname.startsWith(BASE.pathname))return;
   // Only static code and assets are cached. Records live separately in localStorage.
   if(!/\.(html|js|css|json|svg|png|webp|webmanifest)$/.test(url.pathname)&&url.pathname!==BASE.pathname)return;
-  url.search='';url.hash='';const key=url.href;
+  url.search='';url.hash='';const key=url.pathname===BASE.pathname?new URL('index.html',BASE).href:url.href;
   let write;
   const result=(async()=>{
     const cached=await lookup(CORE,key)||await lookup(RUNTIME,key);

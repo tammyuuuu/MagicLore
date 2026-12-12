@@ -2,17 +2,12 @@ import {resolveWallTime} from './profile-time.js';
 import {loadDerived} from './derived-loader.js';
 import {chartProfileInput} from './chart-profile.js';
 import {getPerson} from './person-store.js';
-import {chartNavigation,singleDerived} from './chart-navigation.js';
+import {singleDerived} from './chart-navigation.js';
 import {DEFAULT_ASPECT_ORBS} from './src/western/aspectOrbs.js';
 // Presentation only: reuse existing controls, chart SVG and calculation output.
 export function installWesternMobile(){
  if(!document.body.dataset.librarySystem||document.body.dataset.librarySystem!=='western')return;
- document.body.classList.add('mw-enabled');
- const context=document.querySelector('.mc-context'),row=context.querySelector('.mc-person-row'),modeRow=context.querySelector('.mc-mode-row'),menu=context.querySelector('.mc-settings-menu');
- const back=document.createElement('a');back.href='index.html#home';back.className='mw-back';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);
- const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
- const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
- const tabs=document.createElement('div');modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();
+ const context=document.querySelector('.mc-context');
  const extra=singleDerived.map(([id])=>id);
  const derived=document.createElement('section');derived.className='derived-page';derived.hidden=true;context.after(derived);
  let mountKey='',serial=0,lastDisplay=localStorage.getItem('magiclore_wheel_v1');
@@ -41,9 +36,7 @@ export function installWesternMobile(){
  }
  window.addEventListener('hashchange',openDerived);context.querySelector('select').addEventListener('change',openDerived);
  window.addEventListener('magiccat-place-restored',()=>queueMicrotask(openDerived));openDerived();
- const selected=()=>['transit','relocation',...extra].includes(location.hash.slice(1))?location.hash.slice(1):'report';
- const syncTabs=chartNavigation(tabs,'single',selected(),id=>{location.hash=id;});
- window.addEventListener('hashchange',()=>{if(location.hash!=='#natal')syncTabs(selected());});
+
  const main=document.querySelector('body>main'),hero=main?.querySelector(':scope>.hero');if(hero)hero.hidden=true;
  const result=document.getElementById('wResult'),section=result?.querySelector(':scope>.section'),wheel=document.getElementById('wWheel'),summary=document.getElementById('wSummary');
  if(!section||!wheel||!summary)return;
@@ -144,7 +137,24 @@ function installSecondaryCharts(){
   const step=document.createElement('div');step.className='mw-time-step';for(const [label,delta]of [['前一天',-1],['后一天',1]]){const button=document.createElement('button');button.type='button';button.textContent=delta<0?'‹':'›';button.setAttribute('aria-label',label);button.onclick=()=>{const date=transitForm.elements.namedItem('transitDate'),d=new Date(date.value+'T00:00:00Z');if(!Number.isFinite(+d))return;d.setUTCDate(d.getUTCDate()+delta);date.value=d.toISOString().slice(0,10);transitForm.requestSubmit();};step.append(button);}transitForm.before(step);step.append(transitForm);
   transitForm.addEventListener('change',()=>{if(transitForm.checkValidity())transitForm.requestSubmit();});
   const status=page.querySelector('.library-transit-status');status.hidden=true;page.querySelector('.library-transit-output').after(status);new MutationObserver(()=>{status.hidden=!!page.querySelector('.library-transit-output svg')||!status.textContent;}).observe(status,{childList:true});
-  for(const node of [...page.children])if(node.matches('.finance-scan,.wealth-curves'))fold(node,node.querySelector('h2')?.textContent||'更多工具');
+  for(const node of [...page.children])if(node.matches('.wealth-curves'))fold(node,node.querySelector('h2')?.textContent||'更多工具');
+  let finance;
+  function loadFinance(){
+    if(location.hash!=='#transit'||finance)return;
+    const node=document.createElement('script');finance=node;
+    node.src='finance_windows_ui.js?v=m085';
+    node.onload=()=>{
+      const section=page.querySelector('.finance-scan');
+      if(section)fold(section,section.querySelector('h2')?.textContent||'更多工具');
+    };
+    node.onerror=()=>{
+      finance=null;node.remove();
+      const retry=document.createElement('button');retry.type='button';retry.className='quiet-btn';
+      retry.textContent='财务主题窗口加载失败，点击重试';retry.onclick=()=>{retry.remove();loadFinance();};page.append(retry);
+    };
+    document.head.append(node);
+  }
+  window.addEventListener('hashchange',loadFinance);loadFinance();
  }
  if(relocation){const form=relocation.querySelector('.relocation-form');form.querySelector('[type=submit]').textContent='更新命盘';const compare=form.querySelector('.relocation-compare');const compareDetails=fold(compare,'城市对比');relocation.append(compareDetails);const status=relocation.querySelector('.relocation-status');status.hidden=true;relocation.querySelector('.relocation-output').after(status);new MutationObserver(()=>{status.hidden=!!relocation.querySelector('.relocation-output svg')||!status.textContent;}).observe(status,{childList:true});fold(relocation.querySelector('.relocation-comparisons'),'城市对比结果');
   const destination=form.querySelector('.relocation-destination');destination.classList.add('mw-destination');

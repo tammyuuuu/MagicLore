@@ -1,0 +1,1319 @@
+{
+ "conditions": {
+  "baseline": "cad1892",
+  "browser": "Playwright Chrome headless",
+  "viewport": [390, 820],
+  "latencyMs": 120,
+  "downBps": 3000000,
+  "upBps": 1000000,
+  "cpuSlowdown": 4,
+  "server": "loopback HTTP/1.1 gzip 6",
+  "runs": 3
+ },
+ "fields": {
+  "fcp": "first contentful paint in ms",
+  "shell": "first animation frame with visible profile, tabs and navigation in ms",
+  "chart": "first animation frame with visible result in ms",
+  "n": "navigation and resource timing entries started by chart display",
+  "kb": "transferSize rounded to KiB",
+  "long": "observed long tasks [start ms, duration ms] through sampling ~350ms after chart",
+  "nav": "single page navigation start to first result frame. First nav-western warms the sequence, second is the return from life.",
+  "switch": "pair tab click to visible result in ms",
+  "worker": "responses via SW, total responses"
+ },
+ "baseline": [
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [610, 470],
+      [1168, 97],
+      [1415, 837],
+      [2252, 220],
+      [2476, 342]
+     ],
+     "shell": 2253,
+     "chart": 2819,
+     "fcp": 1112,
+     "n": 24,
+     "kb": 180,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [439, 287],
+      [726, 50],
+      [783, 60]
+     ],
+     "shell": 728,
+     "chart": 958,
+     "fcp": 312,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [536, 205],
+      [1415, 232],
+      [1819, 720],
+      [2539, 402]
+     ],
+     "shell": 2540,
+     "chart": 2540,
+     "fcp": 760,
+     "n": 21,
+     "kb": 330,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [549, 185],
+      [815, 62],
+      [1323, 196],
+      [1536, 205],
+      [1787, 138]
+     ],
+     "shell": 1744,
+     "chart": 1927,
+     "fcp": 760,
+     "n": 26,
+     "kb": 170,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [497, 148],
+      [817, 290],
+      [1150, 405]
+     ],
+     "shell": 1107,
+     "chart": 1557,
+     "fcp": 668,
+     "n": 16,
+     "kb": 86,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [518, 54],
+      [695, 83],
+      [780, 70],
+      [1231, 398],
+      [1629, 100],
+      [1730, 72]
+     ],
+     "shell": 780,
+     "chart": 1630,
+     "fcp": 592,
+     "n": 14,
+     "kb": 97,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1593
+   ],
+   [
+    "switch-vedic",
+    345
+   ],
+   [
+    "switch-life",
+    1039
+   ],
+   [
+    "switch-western",
+    154
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [374, 73],
+      [885, 224],
+      [1137, 58]
+     ],
+     "shell": 1111,
+     "chart": 1198,
+     "fcp": 472,
+     "n": 24,
+     "kb": 119,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [409, 66],
+      [561, 168],
+      [730, 51],
+      [894, 57],
+      [959, 589],
+      [1549, 151]
+     ],
+     "shell": 1550,
+     "chart": 1550,
+     "fcp": 492,
+     "n": 21,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [
+      [1116, 61],
+      [1184, 102],
+      [1287, 61]
+     ],
+     "shell": 1287,
+     "chart": 1287,
+     "fcp": 776,
+     "n": 26,
+     "kb": 70,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [
+      [557, 129],
+      [686, 56]
+     ],
+     "shell": 687,
+     "chart": 687,
+     "fcp": 488,
+     "n": 16,
+     "kb": 43,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [405, 168],
+      [573, 74]
+     ],
+     "shell": 573,
+     "chart": 573,
+     "fcp": 352,
+     "n": 24,
+     "kb": 2,
+     "ready": "true"
+    }
+   ]
+  ],
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [649, 283],
+      [949, 213],
+      [1243, 50],
+      [1371, 509],
+      [1881, 145],
+      [2027, 138]
+     ],
+     "shell": 1881,
+     "chart": 2167,
+     "fcp": 956,
+     "n": 24,
+     "kb": 180,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [257, 77],
+      [468, 315],
+      [784, 75],
+      [866, 70]
+     ],
+     "shell": 784,
+     "chart": 1016,
+     "fcp": 348,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [510, 190],
+      [1415, 426],
+      [1841, 69],
+      [1913, 67],
+      [2126, 680],
+      [2807, 470]
+     ],
+     "shell": 2808,
+     "chart": 2808,
+     "fcp": 728,
+     "n": 21,
+     "kb": 330,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [544, 151],
+      [789, 60],
+      [1214, 234],
+      [1460, 141],
+      [1603, 60],
+      [1669, 142]
+     ],
+     "shell": 1604,
+     "chart": 1812,
+     "fcp": 716,
+     "n": 26,
+     "kb": 170,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [508, 98],
+      [792, 207],
+      [1018, 277]
+     ],
+     "shell": 1000,
+     "chart": 1297,
+     "fcp": 632,
+     "n": 16,
+     "kb": 86,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [510, 68],
+      [691, 89],
+      [781, 67],
+      [1234, 362],
+      [1596, 119],
+      [1717, 74]
+     ],
+     "shell": 782,
+     "chart": 1597,
+     "fcp": 588,
+     "n": 14,
+     "kb": 97,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1544
+   ],
+   [
+    "switch-vedic",
+    347
+   ],
+   [
+    "switch-life",
+    943
+   ],
+   [
+    "switch-western",
+    133
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [435, 130],
+      [998, 452]
+     ],
+     "shell": 1452,
+     "chart": 1543,
+     "fcp": 588,
+     "n": 24,
+     "kb": 119,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [461, 73],
+      [624, 202],
+      [961, 56],
+      [1022, 589],
+      [1612, 156]
+     ],
+     "shell": 1612,
+     "chart": 1612,
+     "fcp": 564,
+     "n": 21,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [
+      [452, 70],
+      [705, 69],
+      [861, 100],
+      [978, 193],
+      [1172, 91]
+     ],
+     "shell": 1173,
+     "chart": 1173,
+     "fcp": 548,
+     "n": 26,
+     "kb": 70,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [
+      [568, 124],
+      [693, 61]
+     ],
+     "shell": 694,
+     "chart": 694,
+     "fcp": 492,
+     "n": 16,
+     "kb": 43,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [396, 208],
+      [604, 93]
+     ],
+     "shell": 605,
+     "chart": 605,
+     "fcp": 404,
+     "n": 24,
+     "kb": 2,
+     "ready": "true"
+    }
+   ]
+  ],
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [605, 318],
+      [1104, 53],
+      [1225, 457],
+      [1683, 68],
+      [1752, 87]
+     ],
+     "shell": 1683,
+     "chart": 2018,
+     "fcp": 948,
+     "n": 24,
+     "kb": 180,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [349, 180]
+     ],
+     "shell": 530,
+     "chart": 657,
+     "fcp": 356,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [496, 223],
+      [1352, 342],
+      [1694, 90],
+      [1787, 68],
+      [1972, 864],
+      [2836, 251]
+     ],
+     "shell": 2837,
+     "chart": 2837,
+     "fcp": 728,
+     "n": 21,
+     "kb": 330,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [598, 209],
+      [1026, 103],
+      [1262, 144],
+      [1413, 112],
+      [1571, 201]
+     ],
+     "shell": 1526,
+     "chart": 1775,
+     "fcp": 836,
+     "n": 26,
+     "kb": 170,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [559, 64],
+      [773, 188],
+      [1005, 362]
+     ],
+     "shell": 962,
+     "chart": 1368,
+     "fcp": 652,
+     "n": 16,
+     "kb": 86,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [693, 81],
+      [776, 85],
+      [1222, 291],
+      [1513, 90],
+      [1604, 62]
+     ],
+     "shell": 776,
+     "chart": 1515,
+     "fcp": 568,
+     "n": 14,
+     "kb": 97,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1557
+   ],
+   [
+    "switch-vedic",
+    351
+   ],
+   [
+    "switch-life",
+    959
+   ],
+   [
+    "switch-western",
+    143
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [390, 141],
+      [986, 360]
+     ],
+     "shell": 1347,
+     "chart": 1481,
+     "fcp": 536,
+     "n": 24,
+     "kb": 119,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [457, 77],
+      [596, 262],
+      [962, 491],
+      [1453, 90]
+     ],
+     "shell": 1453,
+     "chart": 1453,
+     "fcp": 548,
+     "n": 21,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [
+      [405, 67],
+      [819, 63],
+      [893, 109]
+     ],
+     "shell": 1003,
+     "chart": 1003,
+     "fcp": 496,
+     "n": 26,
+     "kb": 70,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [
+      [498, 124]
+     ],
+     "shell": 623,
+     "chart": 623,
+     "fcp": 396,
+     "n": 16,
+     "kb": 43,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [360, 148]
+     ],
+     "shell": 509,
+     "chart": 509,
+     "fcp": 368,
+     "n": 24,
+     "kb": 2,
+     "ready": "true"
+    }
+   ]
+  ]
+ ],
+ "stageB": [
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [334, 266],
+      [611, 183],
+      [808, 126],
+      [1057, 195],
+      [1266, 84]
+     ],
+     "shell": 935,
+     "chart": 1352,
+     "fcp": 820,
+     "n": 13,
+     "kb": 169,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [326, 126]
+     ],
+     "shell": 307,
+     "chart": 505,
+     "fcp": 292,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [339, 269],
+      [618, 72],
+      [1244, 190],
+      [1509, 180],
+      [1704, 86],
+      [1791, 242]
+     ],
+     "shell": 746,
+     "chart": 1791,
+     "fcp": 712,
+     "n": 12,
+     "kb": 292,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [329, 117],
+      [455, 80],
+      [582, 60],
+      [861, 68],
+      [1014, 100]
+     ],
+     "shell": 642,
+     "chart": 1116,
+     "fcp": 556,
+     "n": 13,
+     "kb": 161,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [725, 201]
+     ],
+     "shell": 627,
+     "chart": 927,
+     "fcp": 436,
+     "n": 13,
+     "kb": 84,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [836, 171]
+     ],
+     "shell": 540,
+     "chart": 1008,
+     "fcp": 440,
+     "n": 6,
+     "kb": 91,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1519
+   ],
+   [
+    "switch-vedic",
+    273
+   ],
+   [
+    "switch-life",
+    373
+   ],
+   [
+    "switch-western",
+    95
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [715, 107]
+     ],
+     "shell": 585,
+     "chart": 861,
+     "fcp": 508,
+     "n": 13,
+     "kb": 122,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [436, 89],
+      [626, 120],
+      [817, 50]
+     ],
+     "shell": 413,
+     "chart": 817,
+     "fcp": 444,
+     "n": 12,
+     "kb": 30,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [
+      [583, 57],
+      [741, 60]
+     ],
+     "shell": 366,
+     "chart": 802,
+     "fcp": 424,
+     "n": 13,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [],
+     "shell": 406,
+     "chart": 579,
+     "fcp": 460,
+     "n": 13,
+     "kb": 53,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [345, 107]
+     ],
+     "shell": 292,
+     "chart": 454,
+     "fcp": 232,
+     "n": 13,
+     "kb": 3,
+     "ready": "true"
+    }
+   ]
+  ],
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [325, 170],
+      [505, 177],
+      [728, 126],
+      [1001, 173],
+      [1184, 88]
+     ],
+     "shell": 855,
+     "chart": 1274,
+     "fcp": 704,
+     "n": 13,
+     "kb": 169,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [218, 75],
+      [482, 127]
+     ],
+     "shell": 379,
+     "chart": 647,
+     "fcp": 316,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [332, 252],
+      [591, 70],
+      [1241, 144],
+      [1471, 178],
+      [1670, 90],
+      [1761, 170]
+     ],
+     "shell": 708,
+     "chart": 1761,
+     "fcp": 692,
+     "n": 12,
+     "kb": 292,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [347, 80],
+      [436, 61],
+      [895, 65],
+      [1049, 70]
+     ],
+     "shell": 628,
+     "chart": 1120,
+     "fcp": 524,
+     "n": 13,
+     "kb": 161,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [740, 188]
+     ],
+     "shell": 622,
+     "chart": 929,
+     "fcp": 424,
+     "n": 13,
+     "kb": 84,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [838, 194]
+     ],
+     "shell": 571,
+     "chart": 1033,
+     "fcp": 436,
+     "n": 6,
+     "kb": 91,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1505
+   ],
+   [
+    "switch-vedic",
+    264
+   ],
+   [
+    "switch-life",
+    424
+   ],
+   [
+    "switch-western",
+    151
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [420, 60],
+      [742, 110]
+     ],
+     "shell": 615,
+     "chart": 883,
+     "fcp": 488,
+     "n": 13,
+     "kb": 122,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [456, 110],
+      [666, 108],
+      [790, 52]
+     ],
+     "shell": 409,
+     "chart": 844,
+     "fcp": 464,
+     "n": 12,
+     "kb": 30,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [],
+     "shell": 376,
+     "chart": 728,
+     "fcp": 440,
+     "n": 13,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [
+      [573, 62]
+     ],
+     "shell": 441,
+     "chart": 636,
+     "fcp": 496,
+     "n": 13,
+     "kb": 53,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [466, 167]
+     ],
+     "shell": 394,
+     "chart": 635,
+     "fcp": 320,
+     "n": 13,
+     "kb": 3,
+     "ready": "true"
+    }
+   ]
+  ],
+  [
+   [
+    "cold-western_web.html",
+    {
+     "long": [
+      [347, 212],
+      [568, 114],
+      [691, 64],
+      [770, 155],
+      [1107, 193],
+      [1313, 111]
+     ],
+     "shell": 927,
+     "chart": 1425,
+     "fcp": 692,
+     "n": 13,
+     "kb": 169,
+     "ready": "true"
+    }
+   ],
+   [
+    "hot-west",
+    {
+     "long": [
+      [347, 143]
+     ],
+     "shell": 266,
+     "chart": 553,
+     "fcp": 256,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-bazi_web.html",
+    {
+     "long": [
+      [335, 228],
+      [571, 99],
+      [1255, 192],
+      [1578, 210],
+      [1810, 130],
+      [1940, 335]
+     ],
+     "shell": 750,
+     "chart": 1941,
+     "fcp": 696,
+     "n": 12,
+     "kb": 292,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-vedic_web.html",
+    {
+     "long": [
+      [317, 99],
+      [424, 74],
+      [878, 90],
+      [1066, 131]
+     ],
+     "shell": 627,
+     "chart": 1199,
+     "fcp": 524,
+     "n": 13,
+     "kb": 161,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-destiny_book_web.html",
+    {
+     "long": [
+      [732, 51],
+      [794, 329]
+     ],
+     "shell": 641,
+     "chart": 1124,
+     "fcp": 440,
+     "n": 13,
+     "kb": 84,
+     "ready": "true"
+    }
+   ],
+   [
+    "cold-relationship.html",
+    {
+     "long": [
+      [862, 200],
+      [1063, 50]
+     ],
+     "shell": 598,
+     "chart": 1063,
+     "fcp": 428,
+     "n": 6,
+     "kb": 91,
+     "ready": "true"
+    }
+   ],
+   [
+    "switch-bazi",
+    1448
+   ],
+   [
+    "switch-vedic",
+    271
+   ],
+   [
+    "switch-life",
+    855
+   ],
+   [
+    "switch-western",
+    87
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [821, 212]
+     ],
+     "shell": 488,
+     "chart": 1071,
+     "fcp": 456,
+     "n": 13,
+     "kb": 122,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-bazi",
+    {
+     "long": [
+      [440, 108],
+      [641, 139],
+      [798, 53]
+     ],
+     "shell": 400,
+     "chart": 852,
+     "fcp": 460,
+     "n": 12,
+     "kb": 30,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-vedic",
+    {
+     "long": [
+      [742, 54]
+     ],
+     "shell": 397,
+     "chart": 797,
+     "fcp": 452,
+     "n": 13,
+     "kb": 71,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-life",
+    {
+     "long": [],
+     "shell": 373,
+     "chart": 648,
+     "fcp": 412,
+     "n": 13,
+     "kb": 53,
+     "ready": "true"
+    }
+   ],
+   [
+    "nav-western",
+    {
+     "long": [
+      [386, 137]
+     ],
+     "shell": 339,
+     "chart": 524,
+     "fcp": 292,
+     "n": 13,
+     "kb": 3,
+     "ready": "true"
+    }
+   ]
+  ]
+ ],
+ "baselineOffline": [
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [237, 140]
+     ],
+     "shell": 378,
+     "chart": 506,
+     "fcp": 244,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [24, 24]
+   ]
+  ],
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [321, 150]
+     ],
+     "shell": 472,
+     "chart": 551,
+     "fcp": 276,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [24, 24]
+   ]
+  ],
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [294, 138]
+     ],
+     "shell": 433,
+     "chart": 530,
+     "fcp": 304,
+     "n": 24,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [24, 24]
+   ]
+  ]
+ ],
+ "stageBOffline": [
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [313, 140]
+     ],
+     "shell": 255,
+     "chart": 517,
+     "fcp": 256,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [13, 13]
+   ]
+  ],
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [294, 123]
+     ],
+     "shell": 269,
+     "chart": 479,
+     "fcp": 168,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [13, 13]
+   ]
+  ],
+  [
+   [
+    "offline-west",
+    {
+     "long": [
+      [295, 133]
+     ],
+     "shell": 265,
+     "chart": 502,
+     "fcp": 272,
+     "n": 13,
+     "kb": 0,
+     "ready": "true"
+    }
+   ],
+   [
+    "worker",
+    [13, 13]
+   ]
+  ]
+ ]
+}

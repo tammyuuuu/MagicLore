@@ -6,7 +6,8 @@ test('全部入口在旧 Web 脚本执行前设置首帧保护，覆盖动态插
  for(const name of ['index.html','western_web.html','vedic_web.html','bazi_web.html','destiny_book_web.html']){
   const html=read(name);
   assert.ok(html.indexOf('id="ml-startup-style"')<html.indexOf('<script'));
-  assert.ok(html.includes('body:not([data-ml-ready])>:not(.ml-startup):not(script){visibility:hidden!important}'));
+  const pending=name==='index.html'?'':':not([data-ml-shell])';
+  assert.ok(html.includes('body:not([data-ml-ready])'+pending+'>:not(.ml-startup):not(script){visibility:hidden!important}'));
   assert.ok(html.includes('class="ml-startup"'));
  }
  assert.ok(!read('index.html').includes('<header class="ml-header">'));
