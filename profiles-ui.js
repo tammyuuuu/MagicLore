@@ -1,4 +1,4 @@
-import {readPeople,listPeople,getPerson,savePerson,setPersonDeleted,selectPerson,legacyRecords,personFromLegacy,hideLegacy} from './person-store.js';
+import {setRelationshipDeleted,readPeople,listPeople,getPerson,savePerson,setPersonDeleted,selectPerson,legacyRecords,personFromLegacy,hideLegacy} from './person-store.js';
 import {resolveWallTime} from './profile-time.js';
 import {mountPersonEditor} from './person-editor.js';
 import {orderedProfileKeys} from './profile-order.js';
@@ -37,6 +37,10 @@ export function mountProfiles(main,{notify,backup,initialView='people',managemen
       const r=item.record,p=personFromLegacy(item),title=r.title||r.name||r.input?.place||item.label+'旧命盘';if(!matches(`${title} ${p.birth.date.value||''} ${r.isoA||''} ${r.isoB||''} ${placeText(p)}`))continue;count++;
       const card=document.createElement('article');card.className='ml-profile';card.innerHTML=`<div class="ml-eyebrow">${esc(item.label)}${item.type==='relationship'?'':' · 原记录保留'}</div><h2>${esc(title)}</h2><p>${esc(item.type==='relationship'?`${r.isoA||'未知'} × ${r.isoB||'未知'}`:dateText(p)+' · '+timeText(p))}</p><div class="ml-tools"><button class="ml-secondary" data-old>${item.type==='relationship'?'查看合盘':'查看旧记录'}</button>${view==='trash'?'<button class="ml-secondary" data-restore>恢复显示</button>':''}</div>`;card.querySelector('[data-old]').onclick=()=>legacyDetail(item);card.querySelector('[data-restore]')?.addEventListener('click',()=>safe(()=>{hideLegacy(item.key,false);render();}));list.append(card);
     }
+    if(view==='trash')for(const pair of (data.pairs||[]).filter(p=>p.deletedAt)){
+      const button=document.createElement('button');button.className='ml-secondary';button.textContent='恢复关系 · '+[pair.a,pair.b].map(id=>data.records.find(p=>p.id===id)?.name).join(' × ');
+      button.onclick=()=>safe(()=>{setRelationshipDeleted(pair.id,false);render();});list.append(button);count++;
+    }
     if(management)for(const error of legacy.errors)list.insertAdjacentHTML('beforeend',`<p class="ml-warning">${esc(error.message)} 原始内容仍可导出。</p>`);
     if(main.querySelector('#pfCount'))main.querySelector('#pfCount').textContent=`${count} 份${view==='legacy'?'旧记录':view==='trash'?'可恢复记录':'人物档案'}`;
     if(!count)list.insertAdjacentHTML('beforeend',`<p class="pf-empty">${query.trim()?'没有匹配的档案':view==='people'?'暂无人物档案，点击右上角 ＋ 添加。':'暂无记录'}</p>`);
@@ -48,6 +52,10 @@ export function mountProfiles(main,{notify,backup,initialView='people',managemen
     drawGroupTabs(grouping);
     const rows=[];
     for(const p of data.records.filter(p=>!p.deletedAt))rows.push({personId:p.id,key:'person:'+p.id,name:p.name,info:`${dateText(p)} ${timeText(p)} · ${placeText(p)}`,open:()=>detail(p.id)});
+    for(const pair of (data.pairs||[]).filter(p=>!p.deletedAt)){
+      const name=id=>data.records.find(p=>p.id===id)?.name||'人物档案不可用';
+      rows.push({pairId:pair.id,key:'relation:'+pair.id,name:name(pair.a)+' × '+name(pair.b),info:'关系合盘',open:()=>{location.href='relationship.html?record='+encodeURIComponent(pair.id);}});
+    }
     for(const item of legacy.rows.filter(x=>x.type==='relationship'&&!hidden.has(x.key))){
       const r=item.record,index=legacy.rows.filter(x=>x.type==='relationship').findIndex(x=>x.key===item.key);
       rows.push({deleteKey:item.key,key:'pair:'+(r.id||item.key),name:r.title||r.name||'关系合盘',info:`${r.isoA||'日期未知'} × ${r.isoB||'日期未知'}`,open:()=>{location.href=`destiny_book_web.html?mlStore=relationship&mlArchive=${index}&mlRef=${encodeURIComponent(item.ref)}#match`;}});
@@ -59,7 +67,7 @@ export function mountProfiles(main,{notify,backup,initialView='people',managemen
     for(const row of visible){
       const card=document.createElement('article');card.className='pf-list-card';card.dataset.orderKey=row.key;
       card.innerHTML=`<button class="pf-list-open"><b class="pf-list-name">${esc(row.name)}</b><small>${esc(row.info)}</small></button><button type="button" class="pf-pair-delete" aria-label="删除${row.personId?'人物':'合盘'}档案">删除</button><button class="pf-drag" aria-label="长按拖动排序：${esc(row.name)}" title="长按拖动；也可使用上下方向键"><svg viewBox="0 0 18 24" aria-hidden="true" fill="currentColor"><circle cx="6" cy="6" r="1.4"/><circle cx="12" cy="6" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="6" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/></svg></button>`;
-      card.querySelector('.pf-list-open').onclick=row.open;card.querySelector('.pf-pair-delete')?.addEventListener('click',()=>safe(()=>{if(row.personId)setPersonDeleted(row.personId);else hideLegacy(row.deleteKey);drawList();notify('已移至最近删除，可以恢复。');}));list.append(card);
+      card.querySelector('.pf-list-open').onclick=row.open;card.querySelector('.pf-pair-delete')?.addEventListener('click',()=>safe(()=>{if(row.personId)setPersonDeleted(row.personId);else if(row.pairId)setRelationshipDeleted(row.pairId);else hideLegacy(row.deleteKey);drawList();notify('已移至最近删除，可以恢复。');}));list.append(card);
       const move=document.createElement('select');move.className='pf-group-move';move.setAttribute('aria-label','移动档案分组：'+row.name);
       move.append(new Option('未分组',''));for(const g of grouping.groups)move.append(new Option(g.name,g.id));move.value=grouping.assignments[row.key]||'';
       move.onchange=()=>safe(()=>{moveToGroup(row.key,move.value);drawList();});card.insertBefore(move,card.querySelector('.pf-pair-delete'));

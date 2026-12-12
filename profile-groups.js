@@ -17,9 +17,9 @@ export function moveToGroup(key,id,storage=localStorage){const s=readGroups(stor
 export function reorderGroups(ids,storage=localStorage){const s=readGroups(storage);if(ids.length!==s.groups.length||new Set(ids).size!==ids.length||ids.some(id=>!s.groups.some(g=>g.id===id)))throw Error('分组顺序无效。');s.groups=ids.map(id=>s.groups.find(g=>g.id===id));saveGroups(s,storage);}
 export function groupKeys(keys,id,s){if(id==='all')return [...keys];const available=keys.filter(k=>(s.assignments[k]||'ungrouped')===id);return [...new Set([...(s.orders[id]||[]),...available])].filter(k=>available.includes(k));}
 export function saveGroupOrder(id,keys,storage=localStorage){const s=readGroups(storage);s.orders[id]=keys;saveGroups(s,storage);}
-export function mergeGroups(current,incoming,idMap={}){
+export function mergeGroups(current,incoming,idMap={},pairMap={}){
  const a=structuredClone(validateGroups(current)),b=validateGroups(incoming),map={};
- const key=k=>k.startsWith('person:')?'person:'+(Object.hasOwn(idMap,k.slice(7))?idMap[k.slice(7)]:k.slice(7)):k;
+ const key=k=>k.startsWith('person:')?'person:'+(Object.hasOwn(idMap,k.slice(7))?idMap[k.slice(7)]:k.slice(7)):k.startsWith('relation:')?'relation:'+(pairMap[k.slice(9)]||k.slice(9)):k;
  for(const g of b.groups){let id=g.id;const existing=a.groups.find(x=>x.id===id);if(existing&&existing.name!==g.name){let h=2166136261;for(const c of g.name)h=Math.imul(h^c.codePointAt(0),16777619);id=g.id+'-import-'+(h>>>0).toString(36);}map[g.id]=id;if(!a.groups.some(x=>x.id===id))a.groups.push({...g,id});}
  for(const [k,v]of Object.entries(b.assignments)){const dest=key(k);if(!Object.hasOwn(a.assignments,dest))a.assignments[dest]=map[v];}
  for(const [id,keys]of Object.entries(b.orders)){const target=Object.hasOwn(map,id)?map[id]:id;a.orders[target]=[...new Set([...(Object.hasOwn(a.orders,target)?a.orders[target]:[]),...keys.map(key)])];}

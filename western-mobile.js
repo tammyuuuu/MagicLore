@@ -1,3 +1,4 @@
+import {chartNavigation} from './chart-navigation.js';
 import {DEFAULT_ASPECT_ORBS} from './src/western/aspectOrbs.js';
 // Presentation only: reuse existing controls, chart SVG and calculation output.
 export function installWesternMobile(){
@@ -7,9 +8,10 @@ export function installWesternMobile(){
  const back=document.createElement('a');back.href='index.html#home';back.className='mw-back';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);
  const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
  const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
- const tabs=document.createElement('div');tabs.className='mw-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','星盘功能');
- for(const label of ['本命盘','行运盘','重置盘']){const button=[...menu.querySelectorAll('button')].find(b=>b.textContent===label);if(button){button.setAttribute('role','tab');button.dataset.mode={本命盘:'report',行运盘:'transit',重置盘:'relocation'}[label];button.onclick=()=>location.hash=button.dataset.mode;tabs.append(button);}}
- modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();const syncTabs=()=>{const hash=location.hash.slice(1);for(const button of tabs.children){const active=button.dataset.mode===(['transit','relocation'].includes(hash)?hash:'report');button.setAttribute('aria-selected',String(active));}};window.addEventListener('hashchange',syncTabs);syncTabs();
+ const tabs=document.createElement('div');modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();
+ const selected=()=>['transit','relocation'].includes(location.hash.slice(1))?location.hash.slice(1):'report';
+ const syncTabs=chartNavigation(tabs,'single',selected(),id=>{location.hash=id;});
+ window.addEventListener('hashchange',()=>{if(location.hash!=='#natal')syncTabs(selected());});
  const main=document.querySelector('body>main'),hero=main?.querySelector(':scope>.hero');if(hero)hero.hidden=true;
  const result=document.getElementById('wResult'),section=result?.querySelector(':scope>.section'),wheel=document.getElementById('wWheel'),summary=document.getElementById('wSummary');
  if(!section||!wheel||!summary)return;

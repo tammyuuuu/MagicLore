@@ -1,7 +1,7 @@
 // HTTP keeps ESM. Direct file previews use generated classic bundles of the same sources.
 (() => {
   const loader=document.currentScript,entry=loader.dataset.entry;
-  if(!['app','module-mobile'].includes(entry))return;
+  if(!['app','module-mobile','relationship'].includes(entry))return;
   const local=location.protocol==='file:',script=document.createElement('script');
   if(!local)script.type='module';
   script.src=new URL(`${entry}${local?'.file':'.web'}.js`,loader.src).href;

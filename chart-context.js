@@ -13,6 +13,18 @@ export async function installChartContext({header,nav}){
  header.after(panel);const choice=panel.querySelector('select'),message=panel.querySelector('.mc-status'),edit=panel.querySelector('.mc-edit'),newLink=panel.querySelector('.mc-new');
  newLink.href='index.html?mlCreate='+system+'#profiles';
  let activeId=null,sequence=0;
+ const stateKey=(system,id)=>'magiclore_single_view_v1_'+system+'_'+id;
+ const readView=(system,id)=>{try{return JSON.parse(localStorage.getItem(stateKey(system,id)))||{};}catch{return {};}};
+ function rememberView(){
+   if(!activeId||old||document.body.dataset.mcProfile!=='ready')return;
+   const transit=document.querySelector('.library-transit-form'),value=name=>transit?.elements.namedItem(name)?.value;
+   const state={hash:location.hash,transitDate:value('transitDate'),transitTime:value('transitTime'),transitOffset:value('transitOffset'),
+     overlay:document.getElementById('mwTransitView')?.value,data:document.querySelector('.vm-data [aria-selected=true]')?.dataset.data,
+     varga:document.querySelector('#selectionPanel [data-varga][aria-pressed=true]')?.dataset.varga,
+     bazi:document.querySelector('.bm-tabs [aria-selected=true]')?.textContent,view:document.getElementById('wWheel')?.dataset.westernView};
+   localStorage.setItem(stateKey(system,activeId),JSON.stringify(state));
+ }
+ window.addEventListener('pagehide',rememberView);
  const updateNav=()=>{nav.innerHTML=CHART_SYSTEMS.map(([key,page,label,icon])=>`<a href="${chartURL(key,activeId)}" ${key===system?'aria-current="page"':''}><span>${homeIcon(icon)}</span>${label}</a>`).join('');};
  nav.setAttribute('aria-label','排盘体系');
  const modes=system==='western'?[['report','本命盘'],['transit','行运盘'],['relocation','重置盘']]:system==='vedic'?[['report','本命盘'],['transit','行运盘']]:system==='life'?[['life','生命灵数'],['match','关系合盘']]:[['chart','八字命盘']];
@@ -20,7 +32,7 @@ export async function installChartContext({header,nav}){
  if(system==='western'||system==='vedic'){const b=document.createElement('button');b.type='button';b.textContent='排盘参数';b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};menu.append(b);}
  const updateMode=()=>{const hash=location.hash.slice(1);panel.querySelector('.mc-current-mode').textContent=(hash==='natal'?'排盘参数':modes.find(([key])=>key===hash)?.[1])||modes[0][1];};window.addEventListener('hashchange',updateMode);updateMode();
  const refresh=()=>{const selected=choice.value;choice.replaceChildren(new Option('选择档案',''));try{for(const person of listOrderedPeople())choice.append(new Option(person.name,person.id));choice.value=selected;}catch(e){message.textContent=e.message;message.hidden=false;}};refresh();
- async function apply(id){const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
+ async function apply(id){if(id!==activeId)rememberView();const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
   if(!id){if(!old){message.textContent='选择一份人物档案，或新建出生资料。';message.hidden=false;}return;}
   edit.href='index.html?mlEdit='+encodeURIComponent(id)+'&mlCreate='+system+'#profiles';
   try{selectPerson(id);const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
@@ -28,9 +40,14 @@ export async function installChartContext({header,nav}){
    if(run!==sequence)return;
    const api=system==='bazi'?window.magicLoreBazi:window.magiccatAstrology;
    const input=chartProfileInput(id,system,api?.getInput?.()||{});
+   const previous=readView(system,id);
+   if(!old){
+     const form=document.querySelector('.library-transit-form');
+     for(const name of ['transitDate','transitTime','transitOffset'])if(previous[name]&&form?.elements.namedItem(name))form.elements.namedItem(name).value=previous[name];
+   }
    if(system==='bazi'){if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');api.restore(input);}
    else if(system==='life'){document.querySelector('[data-view="life"]')?.click();document.getElementById('birthDate').value=input.date;document.getElementById('birthForm').requestSubmit();if(location.hash!=='#match')location.hash='life';}
-   else{if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');const offsetField=document.getElementById(system==='western'?'wOffset':'timezone'),offsetValue=system==='western'?input.offset:input.timezoneOffset;if(offsetField?.tagName==='SELECT'&&![...offsetField.options].some(o=>o.value===offsetValue))offsetField.append(new Option('UTC'+offsetValue,offsetValue));if(api.openNatal)api.openNatal(input);else api.restore(input);location.hash='report';window.dispatchEvent(new Event('magiccat-place-restored'));}
+   else{if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');const offsetField=document.getElementById(system==='western'?'wOffset':'timezone'),offsetValue=system==='western'?input.offset:input.timezoneOffset;if(offsetField?.tagName==='SELECT'&&![...offsetField.options].some(o=>o.value===offsetValue))offsetField.append(new Option('UTC'+offsetValue,offsetValue));if(api.openNatal)api.openNatal(input);else api.restore(input);location.hash=!old&&['#transit','#relocation','#report'].includes(previous.hash)?previous.hash:'report';window.dispatchEvent(new Event('magiccat-place-restored'));}
    document.body.dataset.mcProfile='ready';updateMode();
    for(const select of document.querySelectorAll('.library-transit-archive select,.relocation-form>label>select'))select.value='';
   }catch(e){document.body.dataset.mcProfile='incomplete';message.textContent=e.message;message.hidden=false;}
@@ -42,4 +59,5 @@ export async function installChartContext({header,nav}){
  let initial=new URLSearchParams(location.search).get('mlPerson');if(!initial&&!old){try{initial=getSelectedPerson()?.id;}catch{}}
  if(!old&&!initial&&(system==='western'||system==='vedic')&&!location.hash)location.hash='report';
  await apply(initial||'');
+ return !old&&initial?readView(system,initial):null;
 }

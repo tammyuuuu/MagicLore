@@ -35,6 +35,14 @@ export function validatePerson(p){
 }
 export function validatePeople(data){
   if(!data||data.schemaVersion!==1||!Array.isArray(data.records)||data.records.length>10000||!Array.isArray(data.hiddenLegacy)||data.hiddenLegacy.some(x=>typeof x!=='string'))throw Error('人物档案版本或格式无法读取。');
+  if(data.pairs!==undefined){
+    if(!Array.isArray(data.pairs)||data.pairs.length>10000)throw Error('关系档案列表无效。');
+    const ids=new Set(),people=new Set(data.records.map(p=>p.id));
+    for(const pair of data.pairs){
+      if(!idValid(pair.id)||ids.has(pair.id)||!people.has(pair.a)||!people.has(pair.b)||pair.a===pair.b||!Number.isSafeInteger(pair.revision)||pair.revision<1)throw Error('关系档案引用或版本无效。');
+      ids.add(pair.id);
+    }
+  }
   const seen=new Set();for(const p of data.records){validatePerson(p);if(seen.has(p.id))throw Error('人物档案 ID 重复。');seen.add(p.id);}
   if(data.selectedId!==null&&(!idValid(data.selectedId)||!data.records.some(p=>p.id===data.selectedId&&!p.deletedAt)))throw Error('所选人物档案不存在。');return data;
 }
@@ -90,6 +98,22 @@ export function savePerson(facts,id=null,storage=localStorage){
   const p={...copy(facts),id:old?.id||newId(),revision:(old?.revision||0)+1,createdAt:old?.createdAt||now,updatedAt:now,deletedAt:old?.deletedAt||null};validatePerson(p);
   if(index<0)data.records.unshift(p);else data.records[index]=p;saveEnvelope(data,storage);return copy(p);
 }
+export function saveRelationship({id,a,b,revision,legacyRef=null},storage=localStorage){
+  const data=readPeople(storage),pairs=data.pairs??=[];
+  if(a===b||![a,b].every(id=>data.records.some(p=>p.id===id&&!p.deletedAt)))throw Error('请选择两份有效且不同的人物档案。');
+  const existing=id&&pairs.find(p=>p.id===id);
+  if(id&&(!existing||existing.revision!==revision||existing.deletedAt))throw Error('关系档案已变更，请重新读取后保存。');
+  if(existing&&![existing.a,existing.b].every(id=>id===a||id===b))throw Error('更换人物请建立新草稿。');
+  const pair=existing||{id:newId(),revision:0,legacyRef};
+  Object.assign(pair,{a,b,revision:pair.revision+1,deletedAt:null});
+  if(!existing)pairs.push(pair);
+  saveEnvelope(data,storage);return copy(pair);
+}
+export function setRelationshipDeleted(id,deleted=true,storage=localStorage){
+  const data=readPeople(storage),pair=data.pairs?.find(p=>p.id===id);
+  if(!pair)throw Error('关系档案不存在。');
+  pair.deletedAt=deleted?new Date().toISOString():null;pair.revision++;saveEnvelope(data,storage);
+}
 export function setPersonDeleted(id,deleted=true,storage=localStorage){const data=readPeople(storage),p=data.records.find(p=>p.id===id);if(!p)throw Error('人物档案不存在。');p.deletedAt=deleted?new Date().toISOString():null;p.updatedAt=new Date().toISOString();p.revision=(p.revision||1)+1;if(deleted&&data.selectedId===id)data.selectedId=null;saveEnvelope(data,storage);}
 export function selectPerson(id,storage=localStorage){const data=readPeople(storage);if(id&&!data.records.some(p=>p.id===id&&!p.deletedAt))throw Error('人物档案不存在。');data.selectedId=id;saveEnvelope(data,storage);}
 export function getSelectedPerson(storage=localStorage){const data=readPeople(storage);return copy(data.records.find(p=>p.id===data.selectedId&&!p.deletedAt)||null);}
@@ -112,24 +136,36 @@ export function personFromLegacy(item,side='a'){
   return {name,sex:['male','female'].includes(i.gender)?i.gender:null,notes:typeof r.note==='string'?r.note:'',birth:{date:{calendar:lunar?'lunar':knownDate?'gregorian':'unknown',value:lunar?(i.lunarDate||date):knownDate?date:null,isLeapMonth:lunar&&typeof i.isLeapMonth==='boolean'?i.isLeapMonth:null,gregorian:knownDate?date:null,conversion:null},time:validTime,place:{status:placeName?'known':'unknown',name:placeName,locationId:null,latitude:placeName?nullableNumber(i.latitude):null,longitude:placeName?nullableNumber(i.longitude):null,source:'legacy'},zone:{iana,fixedOffset,offsetChoice:null},originalInput:pair?{date,side}:item.type==='personal'?{date:r.iso}:objective},provenance:{store:item.type,reference:item.ref,sourceId:r.id??null,...(pair?{side}:{})}};
 }
 export function hideLegacy(key,hidden=true,storage=localStorage){const data=readPeople(storage);data.hiddenLegacy=hidden?[...new Set([...data.hiddenLegacy,key])]:data.hiddenLegacy.filter(k=>k!==key);saveEnvelope(data,storage);}
-export function exportProfiles(storage=localStorage){initializePeople(storage);return {format:'MagicLore',version:2,exportedAt:new Date().toISOString(),peopleRaw:storage.getItem(PEOPLE_KEY),notes:readNotes(storage),profileGroups:readGroups(storage),profileOrder:JSON.parse(storage.getItem(PROFILE_ORDER_KEY)||'[]'),stores:legacySnapshot(storage).stores};}
+export function exportProfiles(storage=localStorage){initializePeople(storage);return {format:'MagicLore',version:3,exportedAt:new Date().toISOString(),peopleRaw:storage.getItem(PEOPLE_KEY),notes:readNotes(storage),profileGroups:readGroups(storage),profileOrder:JSON.parse(storage.getItem(PROFILE_ORDER_KEY)||'[]'),stores:legacySnapshot(storage).stores};}
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 function contentKey(p){const {id,conflictOf,...rest}=p;return canonical(rest);}
 export async function importProfiles(text,storage=localStorage){
-  if(text.length>12000000)throw Error('备份超过 12 MB。');const data=JSON.parse(text);if(data.format!=='MagicLore'||![1,2].includes(data.version))throw Error('不支持的备份格式或版本。');
+  if(text.length>12000000)throw Error('备份超过 12 MB。');const data=JSON.parse(text);if(data.format!=='MagicLore'||![1,2,3].includes(data.version))throw Error('不支持的备份格式或版本。');
   if(!data.stores||typeof data.stores!=='object'||Array.isArray(data.stores)||Object.keys(data.stores).some(type=>!(type in STORES)))throw Error('备份包含无法识别的档案类别，请保留原文件。');
   const incomingLegacy=parseLegacy(JSON.stringify({...data,version:1}));let incoming=null;
-  if(data.version===2&&data.peopleRaw!==null){if(typeof data.peopleRaw!=='string')throw Error('人物备份格式无效。');incoming=validatePeople(JSON.parse(data.peopleRaw));}
+  if(data.version>=2&&data.peopleRaw!==null){if(typeof data.peopleRaw!=='string')throw Error('人物备份格式无效。');incoming=validatePeople(JSON.parse(data.peopleRaw));}
   if(incoming?.records.some(p=>p.birth.date.calendar==='lunar'&&p.birth.date.gregorian)){const {lunarToGregorian}=await loadProfileCalendar();for(const p of incoming.records){const d=p.birth.date;if(d.calendar==='lunar'&&d.gregorian&&lunarToGregorian(d.value,d.isLeapMonth).gregorian!==d.gregorian)throw Error('农历原值与备份中的公历不一致，请核对原始文件。');}}
-  const values={},current=readPeople(storage),idMap={};let added=0,conflicts=0;
+  const values={},current=readPeople(storage),idMap=Object.create(null),pairMap=Object.create(null);let added=0,conflicts=0;
   if(data.notes!==undefined)validateNotes(data.notes);
   if(data.profileGroups!==undefined)validateGroups(data.profileGroups);
   if(data.profileOrder!==undefined&&(!Array.isArray(data.profileOrder)||data.profileOrder.length>20000||data.profileOrder.some(k=>typeof k!=='string'||k.length>500)))throw Error('档案排序资料无效。');
-  if(incoming){for(const p of incoming.records){const same=current.records.find(r=>r.id===p.id);if(same&&canonical(same)===canonical(p))continue;if(same){const existingConflict=current.records.find(r=>r.conflictOf===p.id&&contentKey(r)===contentKey(p));if(existingConflict){idMap[p.id]=existingConflict.id;continue;}const conflictId=newId();current.records.push({...copy(p),id:conflictId,conflictOf:p.id});idMap[p.id]=conflictId;conflicts++;}else current.records.push(copy(p));added++;}current.hiddenLegacy=[...new Set([...current.hiddenLegacy,...incoming.hiddenLegacy])];validatePeople(current);values[PEOPLE_KEY]=JSON.stringify(current);}
+  if(incoming){for(const p of incoming.records){const same=current.records.find(r=>r.id===p.id);if(same&&canonical(same)===canonical(p))continue;if(same){const existingConflict=current.records.find(r=>r.conflictOf===p.id&&contentKey(r)===contentKey(p));if(existingConflict){idMap[p.id]=existingConflict.id;continue;}const conflictId=newId();current.records.push({...copy(p),id:conflictId,conflictOf:p.id});idMap[p.id]=conflictId;conflicts++;}else current.records.push(copy(p));added++;}if(incoming.pairs?.length){
+    const pairs=current.pairs??=[];
+    for(const raw of incoming.pairs){
+      const row={...raw,a:idMap[raw.a]||raw.a,b:idMap[raw.b]||raw.b};
+      const same=pairs.find(p=>p.id===row.id);
+      if(!same){pairs.push(row);continue;}
+      if(canonical(same)===canonical(row))continue;
+      const previous=pairs.find(p=>p.conflictOf===raw.id&&contentKey(p)===contentKey(row));
+      pairMap[raw.id]=previous?.id||newId();
+      if(!previous){pairs.push({...row,id:pairMap[raw.id],conflictOf:raw.id});conflicts++;}
+    }
+  }
+  current.hiddenLegacy=[...new Set([...current.hiddenLegacy,...incoming.hiddenLegacy])];validatePeople(current);values[PEOPLE_KEY]=JSON.stringify(current);}
   for(const [type,rows] of Object.entries(incomingLegacy)){const old=readLegacy(type,storage),seen=new Set(old.map(canonical)),merged=[...old];for(const row of rows)if(!seen.has(canonical(row))){seen.add(canonical(row));merged.push(row);}if(merged.length>10000)throw Error('旧档案超过 10000 条。');if(merged.length!==old.length)values[STORES[type]]=JSON.stringify(merged);}
   if(data.notes!==undefined)values[NOTES_KEY]=JSON.stringify(mergeNotes(readNotes(storage),data.notes,idMap));
-  if(data.profileGroups!==undefined)values[PROFILE_GROUPS_KEY]=JSON.stringify(mergeGroups(readGroups(storage),data.profileGroups,idMap));
-  if(data.profileOrder!==undefined){const existing=JSON.parse(storage.getItem(PROFILE_ORDER_KEY)||'[]');if(!Array.isArray(existing))throw Error('当前档案排序资料无效。');const mapped=data.profileOrder.map(k=>k.startsWith('person:')?'person:'+(Object.hasOwn(idMap,k.slice(7))?idMap[k.slice(7)]:k.slice(7)):k);values[PROFILE_ORDER_KEY]=JSON.stringify([...new Set([...existing,...mapped])]);}
+  if(data.profileGroups!==undefined)values[PROFILE_GROUPS_KEY]=JSON.stringify(mergeGroups(readGroups(storage),data.profileGroups,idMap,pairMap));
+  if(data.profileOrder!==undefined){const existing=JSON.parse(storage.getItem(PROFILE_ORDER_KEY)||'[]');if(!Array.isArray(existing))throw Error('当前档案排序资料无效。');const mapped=data.profileOrder.map(k=>k.startsWith('person:')?'person:'+(Object.hasOwn(idMap,k.slice(7))?idMap[k.slice(7)]:k.slice(7)):k.startsWith('relation:')?'relation:'+(pairMap[k.slice(9)]||k.slice(9)):k);values[PROFILE_ORDER_KEY]=JSON.stringify([...new Set([...existing,...mapped])]);}
   if(Object.keys(values).length)commit(values,storage);return {added,conflicts};
 }
 export function recoverProfiles(storage=localStorage){initializePeople(storage);const raw=storage.getItem(JOURNAL);if(!raw)return recoverLegacy(storage);const previous=JSON.parse(raw),before=rawSnapshot(Object.keys(previous.values||{}),storage);storage.setItem(PENDING,JSON.stringify(before));try{restoreRaw(previous,storage);storage.setItem(JOURNAL,JSON.stringify(before));storage.removeItem(PENDING);}catch(error){restoreRaw(before,storage);storage.removeItem(PENDING);throw error;}}
