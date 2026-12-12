@@ -185,6 +185,43 @@ function chartDataHTML(chart,{natal=null}={}){
 
 Object.assign(exports,{termRuler,faceRuler,mirroredPoints,shortPosition,aspectMatrix,classicalTableData,chartDataHTML});
 });
+__define("profile-time.js",function(exports,__require){
+// Birth facts only. Never adjust an invalid wall time or assume an unknown time.
+const isoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+// Formatter construction is expensive when validating/listing many profiles.
+// Cache only timezone formatters, never birth facts or resolved wall times.
+const zoneFormatters=new Map();
+function wallFormatter(iana){
+ let formatter=zoneFormatters.get(iana);
+ if(!formatter){formatter=new Intl.DateTimeFormat('en-GB',{timeZone:iana,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  if(zoneFormatters.size>=128)zoneFormatters.delete(zoneFormatters.keys().next().value);
+  zoneFormatters.set(iana,formatter);
+ }
+ return formatter;
+}
+function validateTimeZone(iana){wallFormatter(iana);}
+function offsetSeconds(value){if(typeof value!=='string'||!/^[-+]\d{2}:[0-5]\d(?::[0-5]\d)?$/.test(value))throw Error('UTC 偏移请填写 +08:00 或 -05:00。');const [h,m,s=0]=value.slice(1).split(':').map(Number);if(h>14||h===14&&(m||s))throw Error('UTC 偏移超出 ±14 小时。');return (value[0]==='-'?-1:1)*(h*3600+m*60+s);}
+function formatOffset(seconds){const n=Math.abs(seconds),h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return (seconds<0?'-':'+')+[h,m,...(s?[s]:[])].map(x=>String(x).padStart(2,'0')).join(':');}
+function resolveWallTime(date,time,zone={}){
+  if(!date)return {status:'unknown-date',candidates:[]};
+  if(!time)return {status:'unknown-time',candidates:[]};
+  if(!isoDate(date)||!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))throw Error('出生日期或时间格式无效。');
+  const wall=Date.parse(`${date}T${time.length===5?time+':00':time}Z`),fixed=zone.fixedOffset?offsetSeconds(zone.fixedOffset):null;
+  if(!zone.iana){return fixed===null?{status:'unknown-zone',candidates:[]}:{status:'fixed-offset',candidates:[{offset:zone.fixedOffset,utc:new Date(wall-fixed*1000).toISOString()}],offset:zone.fixedOffset,utc:new Date(wall-fixed*1000).toISOString()};}
+  const formatter=wallFormatter(zone.iana);
+  function localStamp(instant){const p=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(x=>[x.type,x.value]));return Date.parse(`${p.year.padStart(4,'0')}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);}
+  const offsets=new Set();for(let h=-48;h<=48;h+=6){const instant=wall+h*3600000;offsets.add((localStamp(instant)-instant)/1000);}
+  const candidates=[...offsets].map(seconds=>({offset:formatOffset(seconds),utc:new Date(wall-seconds*1000).toISOString()})).filter(c=>localStamp(Date.parse(c.utc))===wall).sort((a,b)=>a.utc.localeCompare(b.utc));
+  if(!candidates.length)return {status:'gap',candidates};
+  if(fixed!==null&&!candidates.some(c=>offsetSeconds(c.offset)===fixed))return {status:'conflict',candidates};
+  const chosen=zone.offsetChoice||zone.fixedOffset;
+  if(chosen&&!candidates.some(c=>offsetSeconds(c.offset)===offsetSeconds(chosen)))return {status:'conflict',candidates};
+  const match=candidates.length===1?candidates[0]:chosen?candidates.find(c=>offsetSeconds(c.offset)===offsetSeconds(chosen)):null;
+  return {status:match?'resolved':'ambiguous',candidates,...(match?match:{})};
+}
+
+Object.assign(exports,{isoDate,validateTimeZone,offsetSeconds,formatOffset,resolveWallTime});
+});
 __define("src/vedic/zodiac.js",function(exports,__require){
 const SIGNS=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const normalizeLongitude=value=>((Number(value)%360)+360)%360;
@@ -251,9 +288,10 @@ function nodePair(jde,type='true'){const rahu=lunarNodeLongitude(jde,type);retur
 Object.assign(exports,{lunarNodeLongitude,nodePair});
 });
 __define("src/western/calculateWesternChart.js",function(exports,__require){
+const {resolveWallTime}=__require("profile-time.js");
 const {aspectOrbs}=__require("src/western/aspectOrbs.js");
 const {SiderealTime}=globalThis.Astronomy;
-const {localToUtc,julianTimes,tropicalLongitude,tropicalAscendant,isRetrograde}=__require("src/vedic/astronomy.js");
+const {julianTimes,tropicalLongitude,isRetrograde}=__require("src/vedic/astronomy.js");
 const {lunarNodeLongitude}=__require("src/vedic/nodes.js");
 const {normalizeLongitude: norm}=__require("src/vedic/zodiac.js");
 const rad = value => value*Math.PI/180;
@@ -263,11 +301,11 @@ function houseOf(longitude,cusps) {
   for(let i=0;i<12;i++) if(norm(longitude-cusps[i]) < norm(cusps[(i+1)%12]-cusps[i])) return i+1;
   return 12;
 }
-function calculateHouses(date,jd,latitude,longitude,system='placidus') {
+function calculateHouses(date,jd,latitude,longitude,system='placidus',armc=null) {
   const T=(jd-2451545)/36525,eps=rad(23+(26+(21.448-46.815*T-.00059*T*T+.001813*T*T*T)/60)/60);
-  const theta=norm(SiderealTime(date)*15+longitude);
+  const theta=norm(armc??(SiderealTime(date)*15+longitude));
   const raToLongitude=ra=>norm(deg(Math.atan2(Math.sin(rad(ra))/Math.cos(eps),Math.cos(rad(ra)))));
-  const asc=tropicalAscendant(date,jd,latitude,longitude),mc=raToLongitude(theta);
+  const asc=norm(deg(Math.atan2(-Math.cos(rad(theta)),Math.sin(eps)*Math.tan(rad(latitude))+Math.cos(eps)*Math.sin(rad(theta))))+180),mc=raToLongitude(theta);
   if(system==='whole')return {asc,mc,cusps:Array.from({length:12},(_,i)=>norm(Math.floor(asc/30)*30+i*30))};
   if(system==='equal')return {asc,mc,cusps:Array.from({length:12},(_,i)=>norm(asc+i*30))};
   if(system==='alcabitius'){
@@ -308,29 +346,49 @@ function calculateWesternTransit(natalInput,targetInput) {
 }
 function calculateWesternChart(input) {
   if(input.transitOrb!==undefined&&(typeof input.transitOrb!=='number'||!Number.isFinite(input.transitOrb)||input.transitOrb<0||input.transitOrb>15))throw Error('行运容许度应在 0–15° 之间。');
-  const latitude=Number(input.latitude),longitude=Number(input.longitude);
-  if(!Number.isFinite(latitude)||Math.abs(latitude)>89||!Number.isFinite(longitude)||Math.abs(longitude)>180)throw new Error('请检查纬度（-89至89）与经度（-180至180）。');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||!/^\d{2}:\d{2}(?::\d{2})?$/.test(input.time))throw new Error('请填写完整出生日期与时间。');
-  if(!/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(input.offset))throw new Error('UTC偏移格式为+08:00或-05:00。');
-  const utc=localToUtc(input.date,input.time,input.offset);
-  if(!Number.isFinite(utc.getTime())||utc.getUTCFullYear()<1800||utc.getUTCFullYear()>2100)throw new Error('本版支持1800至2100年。');
-  const {jd,jde}=julianTimes(utc),houses=calculateHouses(utc,jd,latitude,longitude,input.system);
+  const utc=westernUtc(input);
+  return {...chartAtInstant(utc,input),input};
+}
+function westernUtc(input){
+  if(!/^[+-]\d{2}:\d{2}$/.test(input.offset))throw Error('请检查 UTC 偏移。');
+  const wall=resolveWallTime(input.date,input.time,{fixedOffset:input.offset});
+  if(!wall.utc)throw Error('请填写完整日期与时间。');
+  const utc=new Date(wall.utc);
+  checkInstant(utc);return utc;
+}
+function checkInstant(utc){
+  if(!Number.isFinite(+utc)||utc.getUTCFullYear()<1800||utc.getUTCFullYear()>2100)throw Error('本版支持 1800 至 2100 年。');
+}
+function coordinate(value,limit){
+  if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Math.abs(Number(value))>limit)throw Error('请输入有效经纬度。');
+  return Number(value);
+}
+function chartAtInstant(utc,input,armc=null){
+  checkInstant(utc);
+  const latitude=coordinate(input.latitude,89),longitude=coordinate(input.longitude,180);
+  const {jd,jde}=julianTimes(utc),houses=calculateHouses(utc,jd,latitude,longitude,input.system,armc);
   const activePlanets=input.astrologyMode==='classical'?PLANETS.slice(0,7):PLANETS;
   const planets=activePlanets.map(name=>({name,longitude:tropicalLongitude(name,utc),retrograde:isRetrograde(name,utc)}));
   const node=lunarNodeLongitude(jde,input.nodeType||'mean');
   const nodeMotion=norm(lunarNodeLongitude(jde+.5,input.nodeType||'mean')-lunarNodeLongitude(jde-.5,input.nodeType||'mean')+180)-180;
   planets.push({name:'NorthNode',longitude:node,retrograde:nodeMotion<0},{name:'SouthNode',longitude:norm(node+180),retrograde:nodeMotion<0});
   planets.forEach(p=>p.house=houseOf(p.longitude,houses.cusps));
+  const aspects=planetAspects(planets,input);
+  const stamp=utc.toISOString();
+  return {input:{...input,date:stamp.slice(0,10),time:stamp.slice(11,19),offset:'+00:00'},utc:stamp,jd,...houses,planets,aspects};
+}
+function planetAspects(points,input){
+  const planets=points.filter(p=>PLANETS.includes(p.name));
   const limits=aspectOrbs(input),definitions=[[0,'合相',limits[0]],[60,'六合',limits[60]],[90,'刑相',limits[90]],[120,'拱相',limits[120]],[180,'对冲',limits[180]]];
   const aspects=[];
-  planets.slice(0,activePlanets.length).forEach((a,i)=>planets.slice(i+1,activePlanets.length).forEach(b=>{
+  planets.forEach((a,i)=>planets.slice(i+1).forEach(b=>{
     const separation=Math.abs(norm(b.longitude-a.longitude+180)-180);
     for(const [angle,label,orb] of definitions)if(Math.abs(separation-angle)<=orb)aspects.push({a:a.name,b:b.name,angle,label,orb:Math.abs(separation-angle)});
   }));
-  return {input,utc:utc.toISOString(),jd,...houses,planets,aspects};
+  return aspects;
 }
 
-Object.assign(exports,{PLANETS,houseOf,calculateHouses,calculateWesternTransit,calculateWesternChart});
+Object.assign(exports,{PLANETS,houseOf,calculateHouses,calculateWesternTransit,calculateWesternChart,westernUtc,checkInstant,coordinate,chartAtInstant,planetAspects});
 });
 __define("src/western/interpretation.js",function(exports,__require){
 const {houseOf}=__require("src/western/calculateWesternChart.js");

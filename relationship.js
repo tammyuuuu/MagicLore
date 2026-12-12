@@ -1,3 +1,4 @@
+import {loadDerived} from './derived-loader.js';
 import {CHART_SYSTEMS,chartProfileInput} from './chart-profile.js';
 import {ensureDefaultPerson,readPeople,saveRelationship} from './person-store.js';
 import {read,archiveRef} from './profile-store.js';
@@ -111,9 +112,16 @@ async function render(){
       const inner=state.chart==='compareB'?'B':'A',outer=inner==='A'?'B':'A';
       $('layers').textContent='内圈 '+inner+' · '+displayName(state[inner.toLowerCase()])+' ｜ 外圈 '+outer+' · '+displayName(state[outer.toLowerCase()])+'，'+outer+' 星落 '+inner+' 宫 · 回归黄道／Placidus';
       host.textContent='正在加载星盘…';
-      await script('vendor/astronomy-engine.min.js');await script('relationship-western.js');
-      if(run!==sequence)return;
-      MagicLoreSynastry.renderComparison(host,inputs,inner);
+      await script('vendor/astronomy-engine.min.js');if(run!==sequence)return;
+      if(['composite','davison'].includes(state.chart)){
+        $('kind').textContent=state.chart==='composite'?'组合盘':'时空盘';
+        $('layers').textContent=displayName(state.a)+' × '+displayName(state.b);
+        const api=await loadDerived();if(run!==sequence)return;
+        api.showPair(host,state.chart,inputs.A,inputs.B);
+      }else{
+        await script('relationship-western.js');if(run!==sequence)return;
+        MagicLoreSynastry.renderComparison(host,inputs,inner);
+      }
       [...host.querySelectorAll('details')].forEach((el,i)=>{el.open=!!state.tables?.[state.chart]?.[i];});
     }else{
       const dates=legacy?[legacy.isoA,legacy.isoB]:[getInput('a','life').date,getInput('b','life').date];

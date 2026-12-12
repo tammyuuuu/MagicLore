@@ -12,11 +12,17 @@ export async function installChartContext({header,nav}){
  const panel=document.createElement('section');panel.className='mc-context';panel.innerHTML='<div class="mc-person-row"><label>人物档案<select aria-label="选择人物档案"><option value="">选择档案</option></select></label><a class="mc-new">＋ 新建</a></div><div class="mc-mode-row"><span class="mc-current-mode"></span><details class="mc-settings"><summary>设置</summary><div class="mc-settings-menu"></div></details></div><p class="mc-status" role="status" hidden></p><a class="mc-edit" hidden>编辑出生资料 ›</a>';
  header.after(panel);const choice=panel.querySelector('select'),message=panel.querySelector('.mc-status'),edit=panel.querySelector('.mc-edit'),newLink=panel.querySelector('.mc-new');
  newLink.href='index.html?mlCreate='+system+'#profiles';
- let activeId=null,sequence=0;
+ let activeId=null,sequence=0,deferredNatal=null;
+ const derivedHashes=['#sky','#secondary','#solar'];
+ window.addEventListener('hashchange',()=>{
+   if(!deferredNatal||derivedHashes.includes(location.hash)||document.body.dataset.mcProfile!=='ready')return;
+   const {api,input}=deferredNatal;deferredNatal=null;
+   try{api.openNatal(input);}catch(error){message.textContent=error.message;message.hidden=false;}
+ });
  const stateKey=(system,id)=>'magiclore_single_view_v1_'+system+'_'+id;
  const readView=(system,id)=>{try{return JSON.parse(localStorage.getItem(stateKey(system,id)))||{};}catch{return {};}};
  function rememberView(){
-   if(!activeId||old||document.body.dataset.mcProfile!=='ready')return;
+   if(!activeId||old||document.body.dataset.mcProfile!=='ready'&&location.hash!=='#sky')return;
    const transit=document.querySelector('.library-transit-form'),value=name=>transit?.elements.namedItem(name)?.value;
    const state={hash:location.hash,transitDate:value('transitDate'),transitTime:value('transitTime'),transitOffset:value('transitOffset'),
      overlay:document.getElementById('mwTransitView')?.value,data:document.querySelector('.vm-data [aria-selected=true]')?.dataset.data,
@@ -32,22 +38,24 @@ export async function installChartContext({header,nav}){
  if(system==='western'||system==='vedic'){const b=document.createElement('button');b.type='button';b.textContent='排盘参数';b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};menu.append(b);}
  const updateMode=()=>{const hash=location.hash.slice(1);panel.querySelector('.mc-current-mode').textContent=(hash==='natal'?'排盘参数':modes.find(([key])=>key===hash)?.[1])||modes[0][1];};window.addEventListener('hashchange',updateMode);updateMode();
  const refresh=()=>{const selected=choice.value;choice.replaceChildren(new Option('选择档案',''));try{for(const person of listOrderedPeople())choice.append(new Option(person.name,person.id));choice.value=selected;}catch(e){message.textContent=e.message;message.hidden=false;}};refresh();
- async function apply(id){if(id!==activeId)rememberView();const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
+ async function apply(id){if(id!==activeId)rememberView();deferredNatal=null;const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
   if(!id){if(!old){message.textContent='选择一份人物档案，或新建出生资料。';message.hidden=false;}return;}
   edit.href='index.html?mlEdit='+encodeURIComponent(id)+'&mlCreate='+system+'#profiles';
   try{selectPerson(id);const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
    if(system!=='life'){for(let count=0;count<100&&!((system==='bazi'?window.magicLoreBazi:window.magiccatAstrology));count++)await new Promise(resolve=>setTimeout(resolve,50));}
    if(run!==sequence)return;
    const api=system==='bazi'?window.magicLoreBazi:window.magiccatAstrology;
-   const input=chartProfileInput(id,system,api?.getInput?.()||{});
    const previous=readView(system,id);
+   const derived=system==='western'&&!old&&(derivedHashes.includes(location.hash)?location.hash:derivedHashes.includes(previous.hash)?previous.hash:null);
+   if(derived)location.hash=derived;
+   const input=chartProfileInput(id,system,api?.getInput?.()||{});
    if(!old){
      const form=document.querySelector('.library-transit-form');
      for(const name of ['transitDate','transitTime','transitOffset'])if(previous[name]&&form?.elements.namedItem(name))form.elements.namedItem(name).value=previous[name];
    }
    if(system==='bazi'){if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');api.restore(input);}
    else if(system==='life'){document.querySelector('[data-view="life"]')?.click();document.getElementById('birthDate').value=input.date;document.getElementById('birthForm').requestSubmit();if(location.hash!=='#match')location.hash='life';}
-   else{if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');const offsetField=document.getElementById(system==='western'?'wOffset':'timezone'),offsetValue=system==='western'?input.offset:input.timezoneOffset;if(offsetField?.tagName==='SELECT'&&![...offsetField.options].some(o=>o.value===offsetValue))offsetField.append(new Option('UTC'+offsetValue,offsetValue));if(api.openNatal)api.openNatal(input);else api.restore(input);location.hash=!old&&['#transit','#relocation','#report'].includes(previous.hash)?previous.hash:'report';window.dispatchEvent(new Event('magiccat-place-restored'));}
+   else{if(!api)throw Error('排盘模块尚未就绪，请重选档案重试。');const offsetField=document.getElementById(system==='western'?'wOffset':'timezone'),offsetValue=system==='western'?input.offset:input.timezoneOffset;if(offsetField?.tagName==='SELECT'&&![...offsetField.options].some(o=>o.value===offsetValue))offsetField.append(new Option('UTC'+offsetValue,offsetValue));if(derived){api.restore(input);deferredNatal={api,input};}else if(api.openNatal)api.openNatal(input);else api.restore(input);location.hash=derived||(!old&&['#transit','#relocation','#report'].includes(previous.hash)?previous.hash:'report');window.dispatchEvent(new Event('magiccat-place-restored'));}
    document.body.dataset.mcProfile='ready';updateMode();
    for(const select of document.querySelectorAll('.library-transit-archive select,.relocation-form>label>select'))select.value='';
   }catch(e){document.body.dataset.mcProfile='incomplete';message.textContent=e.message;message.hidden=false;}

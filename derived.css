@@ -1,0 +1,14 @@
+.derived-active>main,.derived-active>.library-home-return{display:none!important}
+.ml-module .derived-page{margin:8px 12px;padding:8px 0 calc(112px + env(safe-area-inset-bottom));min-width:0}
+.derived-page[hidden]{display:none!important}
+.derived-page h2,.derived-result h3{font-size:1.1rem}
+.derived-page form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.derived-page label{display:grid;gap:3px;color:var(--muted);min-width:0}
+.derived-page form :is(input,button){width:100%;min-width:0;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.derived-page form button{align-self:end;color:var(--accent);background:var(--wash)}
+.derived-wheel{max-width:600px;margin:auto}.derived-wheel svg{display:block;width:100%;height:auto}
+.derived-result,.derived-page p{overflow-wrap:anywhere}.derived-result details{border-bottom:1px solid var(--line)}.derived-result summary{padding:12px 0;cursor:pointer;color:var(--accent)}
+.derived-scroll{max-width:100%;overflow:auto}.derived-scroll table{width:100%;border-collapse:collapse}.derived-scroll :is(td,th){padding:6px;white-space:nowrap;text-align:center;border:1px solid var(--line);font-size:13px}
+.mw-enabled .library-transit-form:has([name=transitOffset]){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+
+.derived-page form select{max-width:100%;min-width:0;min-height:44px;color:var(--ink);background:var(--panel)}

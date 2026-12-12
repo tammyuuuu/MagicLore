@@ -1,14 +1,16 @@
 export const chartTypes={
-  single:[['report','本命盘','基础'],['transit','行运盘','推运'],['relocation','重置盘','基础']],
-  pair:[['compareA','对比盘 A','对比'],['compareB','对比盘 B','对比']]
+  single:[['report','本命盘','基础'],['transit','行运盘','推运'],['relocation','重置盘','基础'],['secondary','次限盘','推运'],['solar','日返盘','推运'],['sky','天象盘','基础']],
+  pair:[['compareA','对比盘 A','对比'],['compareB','对比盘 B','对比'],['composite','组合盘','基础'],['davison','时空盘','基础']]
 };
+const defaultVisible=new Set(['report','transit','relocation','secondary','solar','compareA','compareB','composite','davison']);
 export function normalizeNavigation(types,saved){
   const ids=types.map(t=>t[0]),valid=list=>Array.isArray(list)?list.filter(id=>ids.includes(id)):[];
   const order=[...new Set([...valid(saved?.order),...ids])];
-  let visible=saved?valid(saved.visible):ids;
+  let visible=saved?valid(saved.visible):ids.filter(id=>defaultVisible.has(id));
   if(!visible.length)visible=[order[0]];
   return {order,visible};
 }
+const observers=new WeakMap();
 export function chartNavigation(host,mode,current,onSelect){
   const types=chartTypes[mode],key='magiclore_chart_nav_v1_western_'+mode;
   let saved;
@@ -17,13 +19,24 @@ export function chartNavigation(host,mode,current,onSelect){
   host.classList.add('chart-navigation');
   host.innerHTML='<div class="chart-tab-row"><div role="tablist" aria-label="盘型" class="chart-tab-strip"></div><button type="button" class="chart-manage" aria-expanded="false">盘型管理</button></div><section class="chart-options" hidden></section>';
   const strip=host.querySelector('.chart-tab-strip'),manage=host.querySelector('.chart-manage'),panel=host.lastElementChild;
-  function activate(id){current=id;onSelect(id);draw();}
+  function activate(id){if(current!==id){current=id;onSelect(id);}draw();}
+  const reveal=()=>{
+    const button=strip.querySelector('[aria-selected="true"]');
+    if(!button)return;
+    const item=button.getBoundingClientRect(),bounds=strip.getBoundingClientRect();
+    if(item.left<bounds.left)strip.scrollLeft+=item.left-bounds.left;
+    else if(item.right>bounds.right)strip.scrollLeft+=item.right-bounds.right;
+  };
+  observers.get(host)?.disconnect();
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(reveal);observer.observe(strip);observers.set(host,observer);
+  }
   function draw(){
     strip.replaceChildren();
     for(const id of config.order.filter(id=>config.visible.includes(id))){
       const button=document.createElement('button');button.type='button';button.role='tab';
       button.textContent=types.find(t=>t[0]===id)[1];button.setAttribute('aria-selected',String(id===current));button.onclick=()=>activate(id);strip.append(button);
-      if(id===current)requestAnimationFrame(()=>{strip.scrollLeft+=button.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-button.offsetWidth)/2;});
+      if(id===current)requestAnimationFrame(reveal);
     }
   }
   function save(){
@@ -54,7 +67,7 @@ export function chartNavigation(host,mode,current,onSelect){
       drag.onkeydown=e=>{const step={ArrowUp:-1,ArrowDown:1}[e.key];if(step){e.preventDefault();move(id,config.order[config.order.indexOf(id)+step]);panel.querySelector('[data-chart="'+id+'"] button')?.focus();}};
       panel.append(row);
     }
-    const reset=document.createElement('button');reset.type='button';reset.textContent='恢复默认';reset.onclick=()=>{config=normalizeNavigation(types,null);save();};panel.append(reset);
+    const reset=document.createElement('button');reset.type='button';reset.textContent='恢复默认';reset.onclick=()=>{config=normalizeNavigation(types,null);save();localStorage.removeItem(key);};panel.append(reset);
   }
   manage.onclick=()=>{panel.hidden=!panel.hidden;manage.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)options();};
   function sync(id){current=id;if(!config.visible.includes(id))activate(config.order.find(i=>config.visible.includes(i)));else draw();}

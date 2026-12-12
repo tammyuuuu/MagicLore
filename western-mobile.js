@@ -1,3 +1,7 @@
+import {resolveWallTime} from './profile-time.js';
+import {loadDerived} from './derived-loader.js';
+import {chartProfileInput} from './chart-profile.js';
+import {getPerson} from './person-store.js';
 import {chartNavigation} from './chart-navigation.js';
 import {DEFAULT_ASPECT_ORBS} from './src/western/aspectOrbs.js';
 // Presentation only: reuse existing controls, chart SVG and calculation output.
@@ -9,7 +13,30 @@ export function installWesternMobile(){
  const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
  const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
  const tabs=document.createElement('div');modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();
- const selected=()=>['transit','relocation'].includes(location.hash.slice(1))?location.hash.slice(1):'report';
+ const extra=['sky','secondary','solar'];
+ const derived=document.createElement('section');derived.className='derived-page';derived.hidden=true;context.after(derived);
+ let mountKey='',serial=0;
+ async function openDerived(){
+   const kind=location.hash.slice(1),active=extra.includes(kind);
+   derived.hidden=!active;document.body.classList.toggle('derived-active',active);
+   const id=context.querySelector('select').value;
+   if(!active){serial++;mountKey='';return;}
+   const person=id?getPerson(id):null,signature=JSON.stringify([kind,id,person?.revision]);
+   if(signature===mountKey)return;
+   mountKey=signature;const run=++serial;
+   derived.textContent='正在加载…';
+   try{
+     const api=await loadDerived();if(run!==serial)return;
+     api.mountSingle(derived,kind,person,()=>{
+       const {system,nodeType,astrologyMode,aspectOrbs}=window.magiccatAstrology.getInput();
+       const settings={system,nodeType,astrologyMode,aspectOrbs};
+       return kind==='sky'?settings:chartProfileInput(id,'western',settings);
+     });
+   }catch(e){mountKey='';derived.textContent=e.message;const retry=document.createElement('button');retry.textContent='重试';retry.onclick=openDerived;derived.append(retry);}
+ }
+ window.addEventListener('hashchange',openDerived);context.querySelector('select').addEventListener('change',openDerived);
+ window.addEventListener('magiccat-place-restored',()=>queueMicrotask(openDerived));openDerived();
+ const selected=()=>['transit','relocation',...extra].includes(location.hash.slice(1))?location.hash.slice(1):'report';
  const syncTabs=chartNavigation(tabs,'single',selected(),id=>{location.hash=id;});
  window.addEventListener('hashchange',()=>{if(location.hash!=='#natal')syncTabs(selected());});
  const main=document.querySelector('body>main'),hero=main?.querySelector(':scope>.hero');if(hero)hero.hidden=true;
@@ -64,7 +91,34 @@ function installSecondaryCharts(){
  if(transitForm){const page=transitForm.closest('section');page.classList.add('mw-transit-page');
   const viewBar=document.createElement('div');viewBar.className='mw-transit-view';viewBar.innerHTML='<label>显示<select id="mwTransitView" aria-label="行运显示方式"><option value="overlay">行运叠本命</option><option value="standalone">独立行运</option></select></label><span>内圈本命 · 外圈行运</span>';transitForm.before(viewBar);const view=viewBar.querySelector('select');view.onchange=()=>{viewBar.querySelector('span').textContent=view.value==='overlay'?'内圈本命 · 外圈行运':'行运时刻独立宫位';if(transitForm.checkValidity())transitForm.requestSubmit();};
 
-  const offset=transitForm.querySelector('[name=transitOffset]').closest('label');offset.hidden=true;offset.style.setProperty('display','none','important');
+  const offset=transitForm.querySelector('[name=transitOffset]').closest('label');offset.hidden=false;
+  const zoneLabel=document.createElement('label'),zone=document.createElement('input');
+  zoneLabel.textContent='地区时区（可选）';zone.name='transitZone';zone.placeholder='例如 America/New_York';
+  zoneLabel.append(zone);offset.before(zoneLabel);
+  const fields=transitForm.elements,zoneKey=()=> 'magiclore_transit_zone_v1_'+(new URLSearchParams(location.search).get('mlPerson')||'');
+  const restoreZone=()=>{zone.value=localStorage.getItem(zoneKey())||'';};restoreZone();
+  window.addEventListener('magiccat-place-restored',restoreZone);zone.onchange=()=>localStorage.setItem(zoneKey(),zone.value.trim());
+  const foldLabel=document.createElement('label'),foldChoice=document.createElement('select');
+  foldLabel.textContent='重复时刻';foldLabel.append(foldChoice);foldLabel.hidden=true;zoneLabel.after(foldLabel);
+  let foldKey='';
+  transitForm.addEventListener('submit',event=>{
+    try{
+      const iana=zone.value.trim();
+      if(!iana){foldLabel.hidden=true;foldKey='';return;}
+      const date=fields.transitDate.value,time=fields.transitTime.value;
+      const signature=[iana,date,time].join('|');
+      const resolved=resolveWallTime(date,time,{iana,offsetChoice:foldKey===signature?foldChoice.value:null});
+      if(resolved.status==='ambiguous'){
+        foldKey=signature;foldChoice.replaceChildren(new Option('请选择',''),...resolved.candidates.map(c=>new Option(c.offset,c.offset)));
+        foldLabel.hidden=false;throw Error('当地时刻重复，请选择相应偏移。');
+      }
+      if(!resolved.utc)throw Error('该当地时刻不存在或偏移冲突，请核对。');
+      foldLabel.hidden=resolved.candidates.length<2;fields.transitOffset.value=resolved.offset;
+    }catch(error){
+      event.preventDefault();event.stopImmediatePropagation();page.querySelector('.library-transit-output').replaceChildren();
+      const status=page.querySelector('.library-transit-status');status.textContent=error.message;status.hidden=false;
+    }
+  },true);
   const submit=transitForm.querySelector('[type=submit]');submit.textContent='更新';
   const step=document.createElement('div');step.className='mw-time-step';for(const [label,delta]of [['前一天',-1],['后一天',1]]){const button=document.createElement('button');button.type='button';button.textContent=delta<0?'‹':'›';button.setAttribute('aria-label',label);button.onclick=()=>{const date=transitForm.elements.namedItem('transitDate'),d=new Date(date.value+'T00:00:00Z');if(!Number.isFinite(+d))return;d.setUTCDate(d.getUTCDate()+delta);date.value=d.toISOString().slice(0,10);transitForm.requestSubmit();};step.append(button);}transitForm.before(step);step.append(transitForm);
   transitForm.addEventListener('change',()=>{if(transitForm.checkValidity())transitForm.requestSubmit();});

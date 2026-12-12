@@ -1,6 +1,5 @@
 // Birth facts only. Never adjust an invalid wall time or assume an unknown time.
-const isoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
-export {isoDate};
+export const isoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 // Formatter construction is expensive when validating/listing many profiles.
 // Cache only timezone formatters, never birth facts or resolved wall times.
 const zoneFormatters=new Map();

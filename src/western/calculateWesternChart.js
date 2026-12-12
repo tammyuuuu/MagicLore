@@ -1,6 +1,7 @@
+import {resolveWallTime} from '../../profile-time.js';
 import {aspectOrbs} from './aspectOrbs.js';
 import {SiderealTime} from '../../node_modules/astronomy-engine/esm/astronomy.js';
-import {localToUtc,julianTimes,tropicalLongitude,tropicalAscendant,isRetrograde} from '../vedic/astronomy.js';
+import {julianTimes,tropicalLongitude,isRetrograde} from '../vedic/astronomy.js';
 import {lunarNodeLongitude} from '../vedic/nodes.js';
 import {normalizeLongitude as norm} from '../vedic/zodiac.js';
 const rad = value => value*Math.PI/180;
@@ -10,11 +11,11 @@ export function houseOf(longitude,cusps) {
   for(let i=0;i<12;i++) if(norm(longitude-cusps[i]) < norm(cusps[(i+1)%12]-cusps[i])) return i+1;
   return 12;
 }
-export function calculateHouses(date,jd,latitude,longitude,system='placidus') {
+export function calculateHouses(date,jd,latitude,longitude,system='placidus',armc=null) {
   const T=(jd-2451545)/36525,eps=rad(23+(26+(21.448-46.815*T-.00059*T*T+.001813*T*T*T)/60)/60);
-  const theta=norm(SiderealTime(date)*15+longitude);
+  const theta=norm(armc??(SiderealTime(date)*15+longitude));
   const raToLongitude=ra=>norm(deg(Math.atan2(Math.sin(rad(ra))/Math.cos(eps),Math.cos(rad(ra)))));
-  const asc=tropicalAscendant(date,jd,latitude,longitude),mc=raToLongitude(theta);
+  const asc=norm(deg(Math.atan2(-Math.cos(rad(theta)),Math.sin(eps)*Math.tan(rad(latitude))+Math.cos(eps)*Math.sin(rad(theta))))+180),mc=raToLongitude(theta);
   if(system==='whole')return {asc,mc,cusps:Array.from({length:12},(_,i)=>norm(Math.floor(asc/30)*30+i*30))};
   if(system==='equal')return {asc,mc,cusps:Array.from({length:12},(_,i)=>norm(asc+i*30))};
   if(system==='alcabitius'){
@@ -55,24 +56,44 @@ export function calculateWesternTransit(natalInput,targetInput) {
 }
 export function calculateWesternChart(input) {
   if(input.transitOrb!==undefined&&(typeof input.transitOrb!=='number'||!Number.isFinite(input.transitOrb)||input.transitOrb<0||input.transitOrb>15))throw Error('行运容许度应在 0–15° 之间。');
-  const latitude=Number(input.latitude),longitude=Number(input.longitude);
-  if(!Number.isFinite(latitude)||Math.abs(latitude)>89||!Number.isFinite(longitude)||Math.abs(longitude)>180)throw new Error('请检查纬度（-89至89）与经度（-180至180）。');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||!/^\d{2}:\d{2}(?::\d{2})?$/.test(input.time))throw new Error('请填写完整出生日期与时间。');
-  if(!/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(input.offset))throw new Error('UTC偏移格式为+08:00或-05:00。');
-  const utc=localToUtc(input.date,input.time,input.offset);
-  if(!Number.isFinite(utc.getTime())||utc.getUTCFullYear()<1800||utc.getUTCFullYear()>2100)throw new Error('本版支持1800至2100年。');
-  const {jd,jde}=julianTimes(utc),houses=calculateHouses(utc,jd,latitude,longitude,input.system);
+  const utc=westernUtc(input);
+  return {...chartAtInstant(utc,input),input};
+}
+export function westernUtc(input){
+  if(!/^[+-]\d{2}:\d{2}$/.test(input.offset))throw Error('请检查 UTC 偏移。');
+  const wall=resolveWallTime(input.date,input.time,{fixedOffset:input.offset});
+  if(!wall.utc)throw Error('请填写完整日期与时间。');
+  const utc=new Date(wall.utc);
+  checkInstant(utc);return utc;
+}
+export function checkInstant(utc){
+  if(!Number.isFinite(+utc)||utc.getUTCFullYear()<1800||utc.getUTCFullYear()>2100)throw Error('本版支持 1800 至 2100 年。');
+}
+export function coordinate(value,limit){
+  if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Math.abs(Number(value))>limit)throw Error('请输入有效经纬度。');
+  return Number(value);
+}
+export function chartAtInstant(utc,input,armc=null){
+  checkInstant(utc);
+  const latitude=coordinate(input.latitude,89),longitude=coordinate(input.longitude,180);
+  const {jd,jde}=julianTimes(utc),houses=calculateHouses(utc,jd,latitude,longitude,input.system,armc);
   const activePlanets=input.astrologyMode==='classical'?PLANETS.slice(0,7):PLANETS;
   const planets=activePlanets.map(name=>({name,longitude:tropicalLongitude(name,utc),retrograde:isRetrograde(name,utc)}));
   const node=lunarNodeLongitude(jde,input.nodeType||'mean');
   const nodeMotion=norm(lunarNodeLongitude(jde+.5,input.nodeType||'mean')-lunarNodeLongitude(jde-.5,input.nodeType||'mean')+180)-180;
   planets.push({name:'NorthNode',longitude:node,retrograde:nodeMotion<0},{name:'SouthNode',longitude:norm(node+180),retrograde:nodeMotion<0});
   planets.forEach(p=>p.house=houseOf(p.longitude,houses.cusps));
+  const aspects=planetAspects(planets,input);
+  const stamp=utc.toISOString();
+  return {input:{...input,date:stamp.slice(0,10),time:stamp.slice(11,19),offset:'+00:00'},utc:stamp,jd,...houses,planets,aspects};
+}
+export function planetAspects(points,input){
+  const planets=points.filter(p=>PLANETS.includes(p.name));
   const limits=aspectOrbs(input),definitions=[[0,'合相',limits[0]],[60,'六合',limits[60]],[90,'刑相',limits[90]],[120,'拱相',limits[120]],[180,'对冲',limits[180]]];
   const aspects=[];
-  planets.slice(0,activePlanets.length).forEach((a,i)=>planets.slice(i+1,activePlanets.length).forEach(b=>{
+  planets.forEach((a,i)=>planets.slice(i+1).forEach(b=>{
     const separation=Math.abs(norm(b.longitude-a.longitude+180)-180);
     for(const [angle,label,orb] of definitions)if(Math.abs(separation-angle)<=orb)aspects.push({a:a.name,b:b.name,angle,label,orb:Math.abs(separation-angle)});
   }));
-  return {input,utc:utc.toISOString(),jd,...houses,planets,aspects};
+  return aspects;
 }
