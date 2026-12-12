@@ -2,7 +2,7 @@ import {wheel,names} from './wheel.js';
 import {shortPosition} from './chartViews.js';
 import {calculateWesternChart,chartAtInstant} from './calculateWesternChart.js';
 import {compareCharts} from './synastry.js';
-import {composite,davison,secondary,solarReturn} from './derivedCharts.js';
+import {composite,davison,secondary,tertiary,solarReturn,lunarReturn,solarArc,relationshipProgression} from './derivedCharts.js';
 
 const cache=new Map();
 function memo(key,calculate){
@@ -43,7 +43,11 @@ export function renderDerived(host,kind,chart,meta,options={}){
     const d=document.createElement('details');d.append(element('summary',name));host.append(d);
     d.ontoggle=()=>{if(d.open&&d.children.length===1)d.append(build());};
   }
-  detail('行星及交点参数',()=>table(['星体','位置','落宫',...(kind==='组合盘'?[]:['运动'])],chart.planets.map(p=>[names[p.name],shortPosition(p.longitude),p.house,...(kind==='组合盘'?[]:[p.retrograde?'逆行':'顺行'])])));
+  const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
+  detail('行星及交点参数',()=>table(['星体','位置','落宫',...(motion?['运动']:[])],chart.planets.map(p=>[
+    names[p.name]+(p.name.endsWith('Node')?(chart.input.nodeType==='true'?'（近似真交点）':'（平均交点）'):''),
+    shortPosition(p.longitude),p.house,...(motion?[p.retrograde?'逆行':'顺行']:[])
+  ])));
   detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
   const planets=chart.planets.filter(p=>!p.name.endsWith('Node'));
   detail('盘内相位矩阵',()=>table(['星体',...planets.map(p=>names[p.name])],planets.map((p,i)=>[names[p.name],...planets.map((q,j)=>{
@@ -57,26 +61,62 @@ export function renderDerived(host,kind,chart,meta,options={}){
     '组合盘':'双方太阳的黄道中点落在第 '+sun.house+' 宫。以关系作为整体，可从'+fields[sun.house-1]+'观察共同投入。',
     '时空盘':'在双方派生的时地，月亮位于第 '+moon.house+' 宫。关系中的照应与适应可结合'+fields[moon.house-1]+'理解。',
     '次限盘':'推运月亮行至第 '+moon.house+' 宫，当前阶段的情绪关注可结合'+fields[moon.house-1]+'理解。',
-    '日返盘':'太阳返抵本命黄经时，在返照地落第 '+sun.house+' 宫。该返照周期可从'+fields[sun.house-1]+'观察精力分配。'
+    '日返盘':'太阳返抵本命黄经时，在返照地落第 '+sun.house+' 宫。该返照周期可从'+fields[sun.house-1]+'观察精力分配。',
+    '月返盘':'月亮返抵本命黄经，在返照地落第 '+moon.house+' 宫。本周期可结合'+fields[moon.house-1]+'观察生活节奏。',
+    '三限盘':'按恒星月推运的月亮落第 '+moon.house+' 宫。可从'+fields[moon.house-1]+'观察这一时期的情绪变化。',
+    '日弧盘':'全部点位同弧推进，盘内相位保持本命结构。观察这一时期的主题，可查看日弧星体与本命的相位。'
   };
-  host.append(element('h3',kind+'解析'),element('p',sentences[kind]));
+  host.append(element('h3',kind+'解析'),element('p',options.reading?.(sun,moon)??sentences[kind]));
   const hit=[...chart.aspects].sort((a,b)=>a.orb-b.orb)[0];
   if(hit)host.append(element('p','盘内最紧密的主要相位为'+names[hit.a]+hit.label+names[hit.b]+'，偏差 '+hit.orb.toFixed(2)+'°。'));
+  function crossTable(cross,reference){
+    return table([kind+'／'+reference,...cross.innerPlanets.map(p=>names[p.name])],cross.matrix.map((row,i)=>[names[cross.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]));
+  }
+  if(options.relationshipBase){
+    detail('对关系基准盘相位矩阵',()=>{
+      try{return crossTable(compareCharts(options.relationshipBase(),chart,chart.input),'关系基准盘');}
+      catch(error){return element('p','基准盘无法生成。'+error.message);}
+    });
+  }
   if(options.natal){
     const cross=compareCharts(options.natal,chart,chart.input);
-    detail('对本命相位矩阵',()=>table([kind+'／本命',...cross.innerPlanets.map(p=>names[p.name])],cross.matrix.map((row,i)=>[names[cross.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')])));
-    const trigger=cross.hits.find(h=>!(kind==='日返盘'&&h.planet.name==='Sun'&&h.other==='Sun'));
+    detail('对本命相位矩阵',()=>crossTable(cross,'本命'));
+    const returnBody=kind==='日返盘'?'Sun':kind==='月返盘'?'Moon':null;
+    const trigger=cross.hits.find(h=>!(h.planet.name===returnBody&&h.other===returnBody)&&!(kind==='日弧盘'&&h.planet.name===h.other));
     if(trigger)host.append(element('p',kind+names[trigger.planet.name]+trigger.label+'本命'+names[trigger.other]+'（偏差 '+trigger.orb.toFixed(2)+'°）。'));
   }
 }
-export function showPair(host,kind,a,b){
-  const key=[kind,...[JSON.stringify(a),JSON.stringify(b)].sort()];
-  if(kind==='composite'){
-    const chart=memo(key,()=>composite(base(a),base(b)));
+export function showPair(host,spec,a,b,target){
+  const {family,rate,label}=spec;
+  const key=[family,...[JSON.stringify(a),JSON.stringify(b)].sort()];
+  function relationshipBase(){
+    if(family==='composite')return memo(key,()=>composite(base(a),base(b)));
+    if(family==='davison')return memo(key,()=>davison(a,b));
+    return memo([family,a,b],()=>relationshipProgression(family,null,a,b));
+  }
+  if(!rate&&family==='composite'){
+    const chart=relationshipBase();
     renderDerived(host,'组合盘',chart,'回归黄道 · 对应星体、四轴及 Placidus 宫头各取黄道近中点。');
-  }else{
-    const chart=memo(key,()=>davison(a,b));
+  }else if(!rate&&family==='davison'){
+    const chart=relationshipBase();
     renderDerived(host,'时空盘',chart,'未校正 Davison · '+chart.utc+' · 球面中点 '+chart.input.latitude.toFixed(5)+'°, '+chart.input.longitude.toFixed(5)+'° · Placidus');
+  }else{
+    const chart=rate?memo([family,rate,a,b,target],()=>relationshipProgression(family,rate,a,b,target)):relationshipBase();
+    const marks=family.startsWith('marks'),side=family.slice(-1);
+    const subject=marks?side+' 在这段关系中的个人视角':'关系整体';
+    const path=family==='composite'?'A、B 各自推至同一目标，再取对应黄道近中点':
+      (marks?'先取 A/B 时空中点，再与 '+side+' 取时空中点':'先取 A/B 时空中点')+(rate?'，由该时地推运':'，以该时地立盘');
+    const notes=[subject,path];
+    if(chart.origin)notes.push('基准 '+chart.origin,'地点 '+chart.input.latitude.toFixed(5)+'°, '+chart.input.longitude.toFixed(5)+'°');
+    if(rate){
+      notes.push('目标 '+target.toISOString(),rate==='secondary'?'每回归年推一日':'每恒星月推一日','Naibod ARMC');
+      notes.push(family==='composite'?'A 星历日 '+chart.epochs[0]+' · B 星历日 '+chart.epochs[1]:'推运星历日 '+chart.utc);
+    }
+    renderDerived(host,label,chart,notes.concat('回归黄道／Placidus').join(' · '),{
+      relationshipBase:rate?relationshipBase:null,
+      reading:(sun,moon)=>family==='composite'?'双方推运太阳的中点落第 '+sun.house+' 宫，可结合'+fields[sun.house-1]+'观察共同投入的变化。':
+        subject+'的'+(rate?'推运':'派生')+'月亮落第 '+moon.house+' 宫，可从'+fields[moon.house-1]+(marks?'观察该方的体验。':'观察双方这一时期的互动。')
+    });
   }
 }
 export function showSingle(host,kind,birth,params){
@@ -84,11 +124,16 @@ export function showSingle(host,kind,birth,params){
   const chart=memo([kind,birth,instant,year,place],()=>{
     if(kind==='sky')return chartAtInstant(instant,{...birth,...place});
     if(kind==='secondary')return secondary(birth,instant);
+    if(kind==='tertiary')return tertiary(birth,instant);
+    if(kind==='solarArc')return solarArc(birth,instant,base(birth));
+    if(kind==='lunar')return lunarReturn(birth,instant,place);
     return solarReturn(birth,year,place);
   });
-  const titles={sky:'天象盘',secondary:'次限盘',solar:'日返盘'};
-  const notes=kind==='sky'?place.place+' · '+chart.utc:kind==='secondary'?
-    '目标 '+instant.toISOString()+' · 推运星历日 '+chart.utc+' · 出生地 '+birth.place+' · 每 365.2422 日推一日 · Naibod ARMC '+chart.armc.toFixed(5)+'°':
-    year+' 年周年 · 返照地 '+place.place+' · '+chart.utc.slice(0,19)+'Z · 当地 '+localTime(new Date(chart.utc))+' · 求根黄经残差 '+Math.abs(chart.residual).toFixed(8)+'°';
+  const titles={sky:'天象盘',secondary:'次限盘',solar:'日返盘',tertiary:'三限盘',lunar:'月返盘',solarArc:'日弧盘'};
+  let notes;
+  if(kind==='sky')notes=place.place+' · '+chart.utc;
+  else if(kind==='solarArc')notes='目标 '+instant.toISOString()+' · 次限太阳星历日 '+chart.epoch+' · 真太阳弧 '+chart.arc.toFixed(6)+'° · 本命四轴、宫头及星体同弧推进';
+  else if(kind==='secondary'||kind==='tertiary')notes='目标 '+instant.toISOString()+' · 推运星历日 '+chart.utc+' · 出生地 '+birth.place+' · 每 '+(kind==='secondary'?'365.2422':'27.321661')+' 日推一日 · Naibod ARMC '+chart.armc.toFixed(5)+'°';
+  else notes=(kind==='lunar'?'自 '+instant.toISOString()+' 起首次月返':year+' 年周年')+' · 返照地 '+place.place+' · '+chart.utc.slice(0,19)+'Z · 当地 '+localTime(new Date(chart.utc))+' · 求根黄经残差 '+Math.abs(chart.residual).toFixed(8)+'°';
   renderDerived(host,titles[kind],chart,notes+' · 回归黄道／'+chart.input.system,kind==='sky'?{}:{natal:base(birth)});
 }

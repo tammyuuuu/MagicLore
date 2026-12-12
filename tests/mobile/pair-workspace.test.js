@@ -28,5 +28,5 @@ test('阶段一自定义导航升级时保留顺序与可见集，新用户使�
  assert.deepEqual(migrated.visible,old.visible);
  assert.deepEqual(migrated.order.slice(0,3),old.order);
  assert.deepEqual(normalizeNavigation(chartTypes.single,null).visible,['report','transit','relocation','secondary','solar']);
- assert.deepEqual(normalizeNavigation(chartTypes.pair,null).visible,['compareA','compareB','composite','davison']);
+ assert.deepEqual(normalizeNavigation(chartTypes.pair,null).visible,['compareA','compareB','composite','davison','marksA','marksB']);
 });

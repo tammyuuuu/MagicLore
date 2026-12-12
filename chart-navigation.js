@@ -1,8 +1,20 @@
+export const singleDerived=[
+  ['secondary','次限盘','推运'],['solar','日返盘','推运'],['sky','天象盘','基础'],
+  ['tertiary','三限盘','推运'],['lunar','月返盘','推运'],['solarArc','日弧盘','推运']
+];
+export const pairDerived=Object.fromEntries([
+  ['composite','组合'],['davison','时空'],['marksA','马盘 A'],['marksB','马盘 B']
+].flatMap(([family,name])=>[
+  [family,{family,label:name+(family.startsWith('marks')?'':'盘'),category:'基础'}],
+  ...[['Secondary','secondary','次限'],['Tertiary','tertiary','三限']].map(([suffix,rate,text])=>
+    [family+suffix,{family,rate,label:family.startsWith('marks')?name+' '+text:name+text+'盘',category:'关系推运'}])
+]));
 export const chartTypes={
-  single:[['report','本命盘','基础'],['transit','行运盘','推运'],['relocation','重置盘','基础'],['secondary','次限盘','推运'],['solar','日返盘','推运'],['sky','天象盘','基础']],
-  pair:[['compareA','对比盘 A','对比'],['compareB','对比盘 B','对比'],['composite','组合盘','基础'],['davison','时空盘','基础']]
+  single:[['report','本命盘','基础'],['transit','行运盘','推运'],['relocation','重置盘','基础'],...singleDerived],
+  pair:[['compareA','对比盘 A','对比'],['compareB','对比盘 B','对比'],...Object.entries(pairDerived)
+    .sort(([,a],[,b])=>Number(!!a.rate)-Number(!!b.rate)).map(([id,p])=>[id,p.label,p.category])]
 };
-const defaultVisible=new Set(['report','transit','relocation','secondary','solar','compareA','compareB','composite','davison']);
+const defaultVisible=new Set(['report','transit','relocation','secondary','solar','compareA','compareB','composite','davison','marksA','marksB']);
 export function normalizeNavigation(types,saved){
   const ids=types.map(t=>t[0]),valid=list=>Array.isArray(list)?list.filter(id=>ids.includes(id)):[];
   const order=[...new Set([...valid(saved?.order),...ids])];

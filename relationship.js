@@ -3,7 +3,7 @@ import {CHART_SYSTEMS,chartProfileInput} from './chart-profile.js';
 import {ensureDefaultPerson,readPeople,saveRelationship} from './person-store.js';
 import {read,archiveRef} from './profile-store.js';
 import {homeIcon} from './home-icons.js';
-import {chartNavigation} from './chart-navigation.js';
+import {chartNavigation,pairDerived} from './chart-navigation.js';
 import {registerPWA} from './pwa.js';
 
 const $=id=>document.getElementById(id),nav=document.querySelector('.ml-nav');
@@ -21,7 +21,7 @@ function readState(key,store){
   try{return JSON.parse(store.getItem(key));}catch{return null;}
 }
 function remember(){
-  if(state.id)localStorage.setItem('magiclore_pair_view_v1_'+state.id,JSON.stringify({chart:state.chart,tables:state.tables,life:state.life}));
+  if(state.id)localStorage.setItem('magiclore_pair_view_v1_'+state.id,JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,life:state.life}));
   sessionStorage.setItem(sceneKey,JSON.stringify(state));
   localStorage.setItem(sceneKey,JSON.stringify(state));
 }
@@ -113,11 +113,15 @@ async function render(){
       $('layers').textContent='内圈 '+inner+' · '+displayName(state[inner.toLowerCase()])+' ｜ 外圈 '+outer+' · '+displayName(state[outer.toLowerCase()])+'，'+outer+' 星落 '+inner+' 宫 · 回归黄道／Placidus';
       host.textContent='正在加载星盘…';
       await script('vendor/astronomy-engine.min.js');if(run!==sequence)return;
-      if(['composite','davison'].includes(state.chart)){
-        $('kind').textContent=state.chart==='composite'?'组合盘':'时空盘';
-        $('layers').textContent=displayName(state.a)+' × '+displayName(state.b);
+      const spec=pairDerived[state.chart];
+      if(spec){
+        $('kind').textContent=spec.label;
+        $('layers').textContent='A · '+displayName(state.a)+' × B · '+displayName(state.b);
         const api=await loadDerived();if(run!==sequence)return;
-        api.showPair(host,state.chart,inputs.A,inputs.B);
+        api.mountPair(host,spec,inputs.A,inputs.B,{
+          fields:state.targets?.[state.chart],tables:()=>state.tables?.[state.chart],
+          save(fields){(state.targets??={})[state.chart]=fields;remember();}
+        });
       }else{
         await script('relationship-western.js');if(run!==sequence)return;
         MagicLoreSynastry.renderComparison(host,inputs,inner);

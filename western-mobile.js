@@ -2,7 +2,7 @@ import {resolveWallTime} from './profile-time.js';
 import {loadDerived} from './derived-loader.js';
 import {chartProfileInput} from './chart-profile.js';
 import {getPerson} from './person-store.js';
-import {chartNavigation} from './chart-navigation.js';
+import {chartNavigation,singleDerived} from './chart-navigation.js';
 import {DEFAULT_ASPECT_ORBS} from './src/western/aspectOrbs.js';
 // Presentation only: reuse existing controls, chart SVG and calculation output.
 export function installWesternMobile(){
@@ -13,7 +13,7 @@ export function installWesternMobile(){
  const edit=context.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
  const add=context.querySelector('.mc-new');add.textContent='＋';add.setAttribute('aria-label','新建人物档案');
  const tabs=document.createElement('div');modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();
- const extra=['sky','secondary','solar'];
+ const extra=singleDerived.map(([id])=>id);
  const derived=document.createElement('section');derived.className='derived-page';derived.hidden=true;context.after(derived);
  let mountKey='',serial=0;
  async function openDerived(){

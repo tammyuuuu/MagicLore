@@ -56,30 +56,31 @@ def midpoint_place(lat1,lon1,lat2,lon2):
     lon=x+math.atan2(math.sin(bearing)*math.sin(half)*math.cos(a),math.cos(half)-math.sin(a)*math.sin(lat))
     return math.degrees(lat),(math.degrees(lon)+180)%360-180
 
-a=epoch('2000-01-01T04:00:00+00:00')
-b=epoch('1990-06-15T18:20:00+00:00')
-t=epoch('2026-07-01T12:00:00+00:00')
-la,lo=39.902775,116.401144
-lb,lob=51.4779,0.0
-birth,other=chart(a,la,lo),chart(b,lb,lob)
-age=(t-a)/365.2422
-armc=(sidereal(a)*15+lo+age*0.98564733)%360
-# Swiss solar crossing from late December (first crossing after start).
-cross=function('swe_solcross_ut',D,D,D,c.c_int,c.c_char_p)
-r=cross(pos(a,0),epoch('2025-12-27T00:00:00+00:00'),4,c.create_string_buffer(256))
-mid=midpoint_place(la,lo,lb,lob)
-comp={k:middeg(birth[k],other[k]) for k in ['asc','mc']}
-for k in ['cusps','planets']:
-    comp[k]=list(map(middeg,birth[k],other[k]))
-fixture=dict(dllSHA256=digest, sky=chart(t,lb,lob),
-    secondary=chart(a+age,la,lo,armc), armc=armc, solar=chart(r,lb,lob), composite=comp,
-    davison=chart((a+b)/2,*mid),midpoint=mid)
-# Leap-day birth and a solar longitude near the zodiac wrap, with southern return sites.
-fixture['otherReturns']=[]
-for born,year,lat,lon in [('1988-02-29T03:23:45+05:45',2025,-33.8688,151.2093),
-                          ('1995-03-21T06:15:00+00:00',2024,-23.5505,-46.6333)]:
-    birth_day=dt.datetime.fromisoformat(born)
-    anchor=dt.datetime(year,birth_day.month,1,tzinfo=dt.timezone.utc)+dt.timedelta(days=birth_day.day-5)
-    target_jd=cross(pos(epoch(born),0),epoch(anchor.isoformat()),4,c.create_string_buffer(256))
-    fixture['otherReturns'].append(dict(born=born,year=year,lat=lat,lon=lon,expected=chart(target_jd,lat,lon)))
-Path('tests/western/stage2-reference.json').write_text(json.dumps(fixture,indent=2)+'\n',encoding='utf8')
+if __name__ == '__main__':
+    a=epoch('2000-01-01T04:00:00+00:00')
+    b=epoch('1990-06-15T18:20:00+00:00')
+    t=epoch('2026-07-01T12:00:00+00:00')
+    la,lo=39.902775,116.401144
+    lb,lob=51.4779,0.0
+    birth,other=chart(a,la,lo),chart(b,lb,lob)
+    age=(t-a)/365.2422
+    armc=(sidereal(a)*15+lo+age*0.98564733)%360
+    # Swiss solar crossing from late December (first crossing after start).
+    cross=function('swe_solcross_ut',D,D,D,c.c_int,c.c_char_p)
+    r=cross(pos(a,0),epoch('2025-12-27T00:00:00+00:00'),4,c.create_string_buffer(256))
+    mid=midpoint_place(la,lo,lb,lob)
+    comp={k:middeg(birth[k],other[k]) for k in ['asc','mc']}
+    for k in ['cusps','planets']:
+        comp[k]=list(map(middeg,birth[k],other[k]))
+    fixture=dict(dllSHA256=digest, sky=chart(t,lb,lob),
+        secondary=chart(a+age,la,lo,armc), armc=armc, solar=chart(r,lb,lob), composite=comp,
+        davison=chart((a+b)/2,*mid),midpoint=mid)
+    # Leap-day birth and a solar longitude near the zodiac wrap, with southern return sites.
+    fixture['otherReturns']=[]
+    for born,year,lat,lon in [('1988-02-29T03:23:45+05:45',2025,-33.8688,151.2093),
+                              ('1995-03-21T06:15:00+00:00',2024,-23.5505,-46.6333)]:
+        birth_day=dt.datetime.fromisoformat(born)
+        anchor=dt.datetime(year,birth_day.month,1,tzinfo=dt.timezone.utc)+dt.timedelta(days=birth_day.day-5)
+        target_jd=cross(pos(epoch(born),0),epoch(anchor.isoformat()),4,c.create_string_buffer(256))
+        fixture['otherReturns'].append(dict(born=born,year=year,lat=lat,lon=lon,expected=chart(target_jd,lat,lon)))
+    Path('tests/western/stage2-reference.json').write_text(json.dumps(fixture,indent=2)+'\n',encoding='utf8')

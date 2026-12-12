@@ -4,6 +4,7 @@ import {normalizeLongitude as norm} from '../vedic/zodiac.js';
 import {chartAtInstant,checkInstant,coordinate,westernUtc,planetAspects,houseOf} from './calculateWesternChart.js';
 
 export const YEAR_DAYS=365.2422, NAIBOD=0.98564733;
+export const SIDEREAL_MONTH=27.321661;
 const DAY=86400000;
 const signed=x=>norm(x+180)-180;
 export function nearMidpoint(a,b){
@@ -38,12 +39,76 @@ export function davison(a,b){
   return chartAtInstant(utc,{...point,system:'placidus',place:'球面地理中点'});
 }
 export function secondary(birth,target){
-  const natal=westernUtc(birth);checkInstant(target);
-  const age=(target-natal)/DAY/YEAR_DAYS;
-  if(age<0)throw Error('顺推次限的目标时间须在出生时刻之后或与其相同。');
+  return progress(westernUtc(birth),birth,target,YEAR_DAYS);
+}
+function progress(natal,birth,target,period){
+  checkInstant(target);
+  const age=(target-natal)/DAY/period;
+  if(age<0)throw Error('顺推的目标时间须在基准时刻之后或与其相同。');
   const epoch=new Date(+natal+age*DAY);
   const armc=norm(SiderealTime(natal)*15+Number(birth.longitude)+age*NAIBOD);
   return {...chartAtInstant(epoch,birth,armc),age,armc};
+}
+export function tertiary(birth,target){
+  return progress(westernUtc(birth),birth,target,SIDEREAL_MONTH);
+}
+
+export function solarArc(birth,target,natal){
+  checkInstant(target);
+  const start=westernUtc(birth),days=(target-start)/DAY/YEAR_DAYS;
+  if(days<0)throw Error('日弧的目标时间须在出生时刻之后或与其相同。');
+  const epoch=new Date(+start+days*DAY);
+  const arc=norm(tropicalLongitude('Sun',epoch)-natal.planets.find(p=>p.name==='Sun').longitude);
+  const move=lon=>norm(lon+arc),cusps=natal.cusps.map(move);
+  const planets=natal.planets.map(p=>{
+    const longitude=move(p.longitude);
+    return {name:p.name,longitude,house:p.house,retrograde:null};
+  });
+  return {input:birth,asc:move(natal.asc),mc:move(natal.mc),cusps,planets,aspects:planetAspects(planets,birth),arc,epoch:epoch.toISOString()};
+}
+
+export function lunarReturn(birth,start,place){
+  checkInstant(start);
+  const longitude=tropicalLongitude('Moon',westernUtc(birth));
+  const residual=t=>signed(tropicalLongitude('Moon',new Date(t))-longitude);
+  let lo=+start,previous=residual(lo);
+  function finish(stamp){
+    return {...chartAtInstant(new Date(stamp),{...birth,...place}),residual:residual(stamp)};
+  }
+  if(Math.abs(previous)<1e-10)return finish(lo);
+  // The geocentric Moon moves prograde by less than 180° per day.
+  for(let day=1;day<=30;day++){
+    let hi=+start+day*DAY;
+    const next=residual(hi);
+    if(previous<0&&next>=0){
+      while(hi-lo>2){
+        const mid=Math.floor((lo+hi)/2);
+        if(residual(mid)<0)lo=mid;else hi=mid;
+      }
+      return finish(Math.round((lo+hi)/2));
+    }
+    lo=hi;previous=next;
+  }
+  throw Error('未能在目标时刻后 30 日内找到月返。');
+}
+
+function sharedOrigin(a,b){
+  return {instant:new Date((+a.instant + +b.instant)/2),place:{...sphereMidpoint(a.place,b.place),system:'placidus'}};
+}
+export function relationshipProgression(family,rate,a,b,target){
+  const people=[a,b].map(place=>({instant:westernUtc(place),place}));
+  const period=rate==='secondary'?YEAR_DAYS:SIDEREAL_MONTH;
+  if(rate&&!['secondary','tertiary'].includes(rate))throw Error('未知推运速率。');
+  if(family==='composite'){
+    if(!rate)throw Error('组合推运需要指定推运速率。');
+    const charts=people.map(p=>progress(p.instant,p.place,target,period));
+    return {...composite(...charts),epochs:charts.map(c=>c.utc)};
+  }
+  let origin=sharedOrigin(...people);
+  if(family==='marksA'||family==='marksB')origin=sharedOrigin(people[family==='marksA'?0:1],origin);
+  else if(family!=='davison')throw Error('未知关系主体。');
+  const chart=rate?progress(origin.instant,origin.place,target,period):chartAtInstant(origin.instant,origin.place);
+  return {...chart,origin:origin.instant.toISOString(),epochs:[chart.utc]};
 }
 export function solarReturn(birth,year,place){
   const natal=westernUtc(birth);year=Number(year);

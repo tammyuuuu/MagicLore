@@ -1,6 +1,7 @@
 import {resolveWallTime,offsetSeconds} from '../../profile-time.js';
 import {showSingle} from './derivedView.js';
-export {showPair} from './derivedView.js';
+import {showPair} from './derivedView.js';
+import {singleDerived} from '../../chart-navigation.js';
 
 function wallFields(date,zone){
   if(/^[+-]/.test(zone)){
@@ -18,15 +19,41 @@ function resolve(fields){
   if(!result.utc)throw Error(result.status==='ambiguous'?'当地时间重复，请在重复时刻偏移中填写 '+result.candidates.map(c=>c.offset).join(' 或 '):result.status==='gap'?'当地时间处于夏令时跳过区间，请重新选择。':'日期、时间或重复时刻偏移无效。');
   return new Date(result.utc);
 }
+export function mountPair(host,spec,a,b,view){
+  host.replaceChildren();
+  if(!spec.rate){showPair(host,spec,a,b);return;}
+  const section=document.createElement('section'),form=document.createElement('form'),out=document.createElement('section');
+  section.className='derived-page';out.className='derived-result';section.append(form,out);host.append(section);
+  const now=wallFields(new Date(),'UTC');
+  for(const [name,title,type] of [['date','推运目标日期（UTC）','date'],['time','目标时间（UTC）','time']]){
+    const label=document.createElement('label'),input=document.createElement('input');
+    label.textContent=title;Object.assign(input,{type,name,required:true,value:view.fields?.[name]??now[name]});
+    if(type==='time')input.step='1';
+    label.append(input);form.append(label);
+  }
+  const submit=document.createElement('button');submit.textContent='计算'+spec.label;form.append(submit);
+  function remember(){view.save(Object.fromEntries(new FormData(form)));}
+  function calculate(){
+    out.replaceChildren();
+    try{
+      const fields=Object.fromEntries(new FormData(form));
+      showPair(out,spec,a,b,resolve({...fields,zone:'+00:00'}));
+      for(const [i,d] of [...out.querySelectorAll('details')].entries())d.open=!!view.tables()?.[i];
+    }catch(e){out.textContent=e.message;}
+  }
+  form.oninput=()=>{remember();out.replaceChildren();};
+  form.onsubmit=e=>{e.preventDefault();remember();calculate();};
+  if(form.checkValidity()){remember();calculate();}
+}
 export function mountSingle(host,kind,person,birthInput){
   const key='magiclore_derived_v1_'+(person?.id||'standalone')+'_'+kind;
   let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
   const facts=person?.birth,zone=facts?.zone.iana||facts?.zone.fixedOffset||'UTC';
   const clock=wallFields(new Date(),zone);
   const defaults={...clock,year:clock.date.slice(0,4),place:facts?.place.name||'',latitude:facts?.place.latitude??'',longitude:facts?.place.longitude??'',zone,fold:''};
-  const values={...defaults,...saved.fields},isReturn=kind==='solar',usesPlace=kind!=='secondary';
+  const values={...defaults,...saved.fields},isReturn=kind==='solar',usesPlace=['sky','solar','lunar'].includes(kind);
   host.replaceChildren();
-  const heading=document.createElement('h2');heading.textContent={sky:'天象盘',secondary:'次限盘',solar:'日返盘'}[kind];
+  const heading=document.createElement('h2');heading.textContent=singleDerived.find(([id])=>id===kind)[1];
   const form=document.createElement('form'),out=document.createElement('section');out.className='derived-result';
   const desc=document.createElement('p');desc.textContent=usesPlace?(facts?.place.name?'地点初值取自当前档案出生地，可修改地名、坐标和时区。':'请指定地点、坐标和时区。'):'按目标时区输入日期；推运宫位采用出生地点。';
   host.append(heading,desc,form,out);
@@ -36,8 +63,8 @@ export function mountSingle(host,kind,person,birthInput){
     wrap.append(input);form.append(wrap);
   }
   if(isReturn)field('year','返照周年','number',{min:'1800',max:'2100'});
-  else{field('date','目标日期','date');field('time','当地时间','time',{step:'1'});}
-  if(usesPlace){field('place',isReturn?'返照地':'天象地点','text');field('latitude','纬度（北为正）','number',{min:'-89',max:'89',step:'any'});field('longitude','经度（东为正）','number',{min:'-180',max:'180',step:'any'});}
+  else{field('date',kind==='lunar'?'搜索起始日期（取下次月返）':'目标日期','date');field('time','当地时间','time',{step:'1'});}
+  if(usesPlace){field('place',kind==='sky'?'天象地点':'返照地','text');field('latitude','纬度（北为正）','number',{min:'-89',max:'89',step:'any'});field('longitude','经度（东为正）','number',{min:'-180',max:'180',step:'any'});}
   field('zone',isReturn?'返照地时区':'目标时区','text',{placeholder:'Asia/Shanghai 或 +08:00'});
   if(!isReturn)field('fold','重复时刻偏移（如适用）','text',{required:false,placeholder:'例如 -05:00'});
   const submit=document.createElement('button');submit.textContent='计算'+heading.textContent;form.append(submit);
