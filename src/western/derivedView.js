@@ -1,3 +1,4 @@
+import {relationshipTables} from './relationshipTables.js';
 import {nodeLabels,withPoints} from './wheelSettings.js';
 import {settingsPanel,chartOptions} from './viewOptions.js';
 import {transformChart,relationshipTransit,firdaria,profection} from './advanced.js';
@@ -35,19 +36,28 @@ export function renderDerived(host,kind,source,meta,options={}){
   const chart=chartOptions(kind,points?withPoints(source):source);
   const inner=options.transitBase;
   const crossTransit=inner?compareCharts(inner,chart,chart.input):null;
-  host.append(element('p',meta));
-  if(kind==='日返盘')host.append(element('p','返照时刻为星历计算值。求根残差仅表示本星历内的吻合程度。参考样本中时刻差可达约 40 秒，宫头差约 0.23°，临界位置请复核。'));
-  const drawing=document.createElement('div');drawing.className='derived-wheel';drawing.innerHTML=inner?wheel(chart,inner,{inner:'基准',outer:'行运',hits:crossTransit.hits.slice(0,24)}):wheel(chart);
-  drawing.firstElementChild.setAttribute('aria-label',kind+'星盘');host.append(drawing);
+  if(options.caption)host.append(element('p',options.caption));
+  const convention=document.createElement('details');
+  convention.className='ws-convention';
+  convention.append(element('summary','排盘说明'),element('p',meta));
+  if(kind==='日返盘')convention.append(element('p','返照时刻为星历计算值。求根残差仅表示本星历内的吻合程度。参考样本中时刻差可达约 40 秒，宫头差约 0.23°，临界位置请复核。'));
+  const drawing=document.createElement('div');drawing.className='derived-wheel';host.append(drawing);
   const selected=element('p','');selected.setAttribute('role','status');host.append(selected);
+  function redraw(classical=false){
+    drawing.innerHTML=inner?wheel(chart,inner,{inner:'基准',outer:'行运',hits:crossTransit.hits.slice(0,24)},{classical}):wheel(chart,null,null,{classical});
+    drawing.firstElementChild.setAttribute('aria-label',kind+'星盘');
+    selected.textContent='';
+  }
+  if(!options.onTables)redraw();
   const select=e=>{
     const g=e.target.closest('[data-planet-name]');if(!g)return;
     const p=(g.dataset.layer==='基准'?inner:chart).planets.find(p=>p.name===g.dataset.planetName);
     selected.textContent=(inner?g.dataset.layer+' · ':'')+names[p.name]+' · '+shortPosition(p.longitude)+(p.house?' · 第 '+p.house+' 宫':'')+(p.formula?' · '+p.formula:'');
   };
   drawing.onclick=select;drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
-  function detail(name,build){
+  function detail(name,build,matrix=false){
     const d=document.createElement('details');d.append(element('summary',name));host.append(d);
+    if(matrix){d.dataset.pairMatrix='';d.buildTable=build;}
     d.ontoggle=()=>{if(d.open&&d.children.length===1)d.append(build());};
   }
   const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
@@ -62,7 +72,7 @@ export function renderDerived(host,kind,source,meta,options={}){
     if(i===j)return '·';
     const a=chart.aspects.find(h=>h.a===p.name&&h.b===q.name||h.a===q.name&&h.b===p.name);
     return a?a.label+' '+a.orb.toFixed(2)+'°':'—';
-  })])));
+  })])),true);
   const sun=planets.find(p=>p.name==='Sun'),moon=planets.find(p=>p.name==='Moon');
   const sentences={
     '天象盘':'在所选时地，月亮位于第 '+moon.house+' 宫，观察当下节奏时可从'+fields[moon.house-1]+'入手。',
@@ -74,14 +84,14 @@ export function renderDerived(host,kind,source,meta,options={}){
     '三限盘':'按恒星月推运的月亮落第 '+moon.house+' 宫。可从'+fields[moon.house-1]+'观察这一时期的情绪变化。',
     '日弧盘':'全部点位同弧推进，盘内相位保持本命结构。观察这一时期的主题，可查看日弧星体与本命的相位。'
   };
-  host.append(element('h3',kind+'解析'),element('p',options.reading?.(sun,moon)??sentences[kind]));
+  host.append(element('h3',options.onTables?'关系解析':'命盘解析'),element('p',options.reading?.(sun,moon)??sentences[kind]));
   const hit=[...chart.aspects].sort((a,b)=>a.orb-b.orb)[0];
   if(hit)host.append(element('p','盘内最紧密的主要相位为'+names[hit.a]+hit.label+names[hit.b]+'，偏差 '+hit.orb.toFixed(2)+'°。'));
   function crossTable(cross,reference){
     return table([kind+'／'+reference,...cross.innerPlanets.map(p=>names[p.name])],cross.matrix.map((row,i)=>[names[cross.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]));
   }
   if(inner){
-    detail('行运对关系基准盘相位矩阵',()=>crossTable(crossTransit,'基准盘'));
+    detail('行运对关系基准盘相位矩阵',()=>crossTable(crossTransit,'基准盘'),true);
     const hit=crossTransit.hits[0];
     host.append(element('p',hit?'最紧密的跨盘相位为行运'+names[hit.planet.name]+hit.label+'基准'+names[hit.other]+'，偏差 '+hit.orb.toFixed(2)+'°。':'所选容许度内无主要跨盘相位。'));
   }
@@ -89,7 +99,7 @@ export function renderDerived(host,kind,source,meta,options={}){
     detail('对关系基准盘相位矩阵',()=>{
       try{return crossTable(compareCharts(options.relationshipBase(),chart,chart.input),'关系基准盘');}
       catch(error){return element('p','基准盘无法生成。'+error.message);}
-    });
+    },true);
   }
   if(options.natal){
     const cross=compareCharts(options.natal,chart,chart.input);
@@ -98,9 +108,19 @@ export function renderDerived(host,kind,source,meta,options={}){
     const trigger=cross.hits.find(h=>!(h.planet.name===returnBody&&h.other===returnBody)&&!(kind==='日弧盘'&&h.planet.name===h.other));
     if(trigger)host.append(element('p',kind+names[trigger.planet.name]+trigger.label+'本命'+names[trigger.other]+'（偏差 '+trigger.orb.toFixed(2)+'°）。'));
   }
-  settingsPanel(host,kind,chart,()=>renderDerived(host,kind,source,meta,options),points);
+  const settings=settingsPanel(host,kind,chart,()=>renderDerived(host,kind,source,meta,options),points);
+  host.append(convention);
+  relationshipTables(host,options.onTables,()=>{
+    const groups=[];
+    try{
+      const reference=inner||options.relationshipBase?.();
+      if(reference)groups.push({label:'关系基准盘',chart:reference,geometric:!reference.utc});
+    }catch(error){groups.push({label:'关系基准盘',notice:error.message});}
+    groups.push({label:kind,chart,geometric:!chart.utc||Boolean(inner||options.relationshipBase)});
+    return groups;
+  },settings,redraw);
 }
-export function showPair(host,spec,a,b,target){
+export function showPair(host,spec,a,b,target,onTables){
   const {family,rate,label}=spec;
   const key=[family,...[JSON.stringify(a),JSON.stringify(b)].sort()];
   function relationshipBase(){
@@ -112,15 +132,15 @@ export function showPair(host,spec,a,b,target){
     const inner=relationshipBase(),chart=memo([...key,rate,target],()=>relationshipTransit(inner,target));
     const subject=family==='composite'?'组合':'时空';
     renderDerived(host,label,chart,'内圈 '+subject+'基准盘 · 外圈 地心行运 '+target.toISOString()+' · 落入基准宫位 · 回归黄道／Placidus',{
-      transitBase:inner,
+      transitBase:inner,onTables,caption:'内圈关系基准盘 · 外圈行运',
       reading:(_,moon)=>'行运月亮落入'+subject+'盘第 '+moon.house+' 宫，可结合'+fields[moon.house-1]+'观察双方当前的日常节奏。'
     });
   }else if(!rate&&family==='composite'){
     const chart=relationshipBase();
-    renderDerived(host,'组合盘',chart,'回归黄道 · 对应星体、四轴及 Placidus 宫头各取黄道近中点。');
+    renderDerived(host,'组合盘',chart,'回归黄道 · 对应星体、四轴及 Placidus 宫头各取黄道近中点。',{onTables});
   }else if(!rate&&family==='davison'){
     const chart=relationshipBase();
-    renderDerived(host,'时空盘',chart,'未校正 Davison · '+chart.utc+' · 球面中点 '+chart.input.latitude.toFixed(5)+'°, '+chart.input.longitude.toFixed(5)+'° · Placidus');
+    renderDerived(host,'时空盘',chart,'未校正 Davison · '+chart.utc+' · 球面中点 '+chart.input.latitude.toFixed(5)+'°, '+chart.input.longitude.toFixed(5)+'° · Placidus',{onTables});
   }else{
     const chart=rate?memo([family,rate,a,b,target],()=>relationshipProgression(family,rate,a,b,target)):relationshipBase();
     const marks=family.startsWith('marks'),side=family.slice(-1);
@@ -134,7 +154,7 @@ export function showPair(host,spec,a,b,target){
       notes.push(family==='composite'?'A 星历日 '+chart.epochs[0]+' · B 星历日 '+chart.epochs[1]:'推运星历日 '+chart.utc);
     }
     renderDerived(host,label,chart,notes.concat('回归黄道／Placidus').join(' · '),{
-      relationshipBase:rate?relationshipBase:null,
+      relationshipBase:rate?relationshipBase:null,onTables,caption:marks?subject:null,
       reading:(sun,moon)=>family==='composite'?'双方推运太阳的中点落第 '+sun.house+' 宫，可结合'+fields[sun.house-1]+'观察共同投入的变化。':
         subject+'的'+(rate?'推运':'派生')+'月亮落第 '+moon.house+' 宫，可从'+fields[moon.house-1]+(marks?'观察该方的体验。':'观察双方这一时期的互动。')
     });

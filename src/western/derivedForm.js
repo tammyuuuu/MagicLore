@@ -20,9 +20,9 @@ function resolve(fields){
 }
 export function mountPair(host,spec,a,b,view){
   host.replaceChildren();
-  if(!spec.rate){showPair(host,spec,a,b);return;}
+  if(!spec.rate){showPair(host,spec,a,b,undefined,view.onTables);return;}
   const section=document.createElement('section'),form=document.createElement('form'),out=document.createElement('section');
-  section.className='derived-page';out.className='derived-result';section.append(form,out);host.append(section);
+  section.className='derived-page';form.className='ws-targets';out.className='derived-result';section.append(form,out);host.append(section);
   const now=wallFields(new Date(),'UTC');
   for(const [name,title,type] of [['date',spec.rate==='transit'?'行运日期（UTC）':'推运目标日期（UTC）','date'],['time','目标时间（UTC）','time']]){
     const label=document.createElement('label'),input=document.createElement('input');
@@ -33,14 +33,14 @@ export function mountPair(host,spec,a,b,view){
   const submit=document.createElement('button');submit.textContent='计算'+spec.label;form.append(submit);
   function remember(){view.save(Object.fromEntries(new FormData(form)));}
   function calculate(){
-    out.replaceChildren();
+    out.replaceChildren();view.onTables?.(null);
     try{
       const fields=Object.fromEntries(new FormData(form));
-      showPair(out,spec,a,b,resolve({...fields,zone:'+00:00'}));
+      showPair(out,spec,a,b,resolve({...fields,zone:'+00:00'}),view.onTables);
       for(const [i,d] of [...out.querySelectorAll('details')].entries())d.open=!!view.tables()?.[i];
     }catch(e){out.textContent=e.message;}
   }
-  form.oninput=()=>{remember();out.replaceChildren();};
+  form.oninput=()=>{remember();out.replaceChildren();view.onTables?.(null);};
   form.onsubmit=e=>{e.preventDefault();remember();calculate();};
   if(form.checkValidity()){remember();calculate();}
 }

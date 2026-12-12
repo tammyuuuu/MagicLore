@@ -12,3 +12,90 @@
 .pair-vargas .chart-grahas{display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
 .pair-main .pair-vargas .chart-graha{border:0;background:transparent;min-height:0;padding:0 1px;font-size:clamp(10px,3.5cqw,14px);line-height:1.15}
 .pair-evidence[data-topic=pillars] tbody tr:nth-child(-n+2) td:not(:first-child){font:600 1.3rem var(--heading-font);color:var(--accent)}
+
+.pair-workspace .pair-main { padding-top: 4px; }
+.pair-workspace .pair-controls { width: 100%; padding-bottom: 0; }
+.pair-workspace #pairArchive { border: 0; }
+.pair-workspace #pairArchive > div {
+  position: absolute;
+  z-index: 8;
+  inset: 46px 0 auto auto;
+  width: min(100%, 260px);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface, var(--panel));
+}
+.pair-workspace #pairArchive label { display: grid; font-size: 13px; }
+.pair-workspace #pairArchive label select { border: 1px solid var(--line) !important; padding-inline: 5px !important; }
+.pair-workspace #pairArchive a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+.pair-workspace .pair-main .ws-layer { margin: 4px 0 0; font-size: 12px; }
+.pair-workspace .pair-analysis-options { gap: 6px 12px; margin-block: 6px; justify-content: flex-start; }
+.pair-workspace .pair-analysis-options label,
+.pair-workspace .ws-targets label { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 12px; }
+.pair-workspace .pair-analysis-options :is(select,input),
+.pair-workspace .ws-targets :is(input,button) { min-height: 36px; background: transparent; padding: 3px 6px; }
+.pair-workspace .ws-targets { gap: 6px; margin-block: 6px; }
+.pair-workspace .ws-targets button { color: var(--accent); text-align: left; }
+.pair-workspace #chartNav .nr-tabs { margin: 0; }
+.pair-workspace .ws-dialog {
+  width: min(calc(100% - 16px), 760px);
+  max-width: none;
+  max-height: min(87vh, 720px);
+  padding: 12px;
+  color: var(--ink);
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overscroll-behavior: contain;
+}
+.pair-workspace .ws-dialog::backdrop { background: color-mix(in srgb, var(--ink) 36%, transparent); }
+.pair-workspace .ws-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pair-workspace .ws-dialog-head h2 { margin: 0; }
+.pair-workspace .ws-dialog-head button { background: transparent; color: var(--accent); }
+.pair-workspace #pairDataBody { min-width: 0; }
+.pair-workspace #pairDataBody .wv-frame { max-width: 100%; overflow: auto; }
+.pair-workspace #pairDataBody h3 { font-size: 14px; margin: 10px 0 5px; }
+
+.ml-module.pair-workspace .pair-controls.ws-header { width: 100%; }
+.pair-workspace .ws-pair-row .ws-pair-person {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  min-height: 44px;
+  gap: 4px;
+  padding-inline: 2px;
+}
+.pair-workspace .ws-pair-person strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 650 14px/1.3 var(--ui-font);
+}
+.pair-workspace .ws-pair-person::after { content: '⌄'; color: var(--accent); }
+.pair-workspace .ws-pair-person select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pair-workspace .ws-pair-person:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pair-workspace .ws-dialog-head {
+  position: sticky;
+  top: -12px;
+  background: var(--surface, var(--panel));
+  z-index: 1;
+}
+.pair-workspace .pair-main .ws-dialog-head button { background: transparent; box-shadow: none; }
+.pair-workspace .ws-dialog .wv-classical th,
+.pair-workspace .ws-dialog .wv-classical td { padding: 5px 4px; }
+.pair-workspace .ws-dialog .wv-planet-icon { display: block; width: 22px; height: 22px; }
+@media (max-width: 350px) {
+  .pair-workspace .ws-pair-person strong { font-size: 13px; }
+}

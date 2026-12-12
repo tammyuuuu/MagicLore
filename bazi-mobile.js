@@ -37,9 +37,11 @@ export function installBaziMobile(){
  mark('basic');
  // The original form remains internal input state for the unchanged calculator.
  form.hidden=true;form.style.setProperty('display','none','important');
- const wrap=chart.closest('.chart-wrap'),time=document.getElementById('timeSummary'),timeDetails=time.closest('details'),birth=document.createElement('details'),birthLine=document.createElement('summary');birth.className='bm-birth';birthLine.setAttribute('aria-label','出生时间与换算详情');birth.append(birthLine);overview.before(birth);birth.append(time);if(timeDetails)timeDetails.remove();
+ const wrap=chart.closest('.chart-wrap'),time=document.getElementById('timeSummary'),timeDetails=time.closest('details');
+ context.querySelector('.ws-birth-content').append(time);
+ timeDetails?.remove();
  let lastProfile=context.querySelector('select').value;
- function updateBirth(){const result=window.magicLoreBazi?.getResult();if(result)birthLine.textContent=`${result.normalizedTime.usedTime.slice(0,16)} · ${result.options.trueSolarTime?'真太阳时':'标准时间'}`;const selected=context.querySelector('select').value;if(selected!==lastProfile){lastProfile=selected;view('basic');}}updateBirth();new MutationObserver(updateBirth).observe(time,{childList:true,subtree:true});
+ function updateBirth(){const selected=context.querySelector('select').value;if(selected!==lastProfile){lastProfile=selected;view('basic');}}updateBirth();new MutationObserver(updateBirth).observe(time,{childList:true,subtree:true});
  overview.querySelector('.pillar-column>h2')?.setAttribute('hidden','');
  chart.closest('.chart-wrap').setAttribute('aria-label','四柱、大运、流年与流月命盘');
  const sizeColumns=()=>{chart.style.setProperty('--bm-chart-min','0px');for(const th of chart.querySelectorAll('thead th'))if(th.textContent.startsWith('流年 ')&&!th.dataset.compactYear){th.dataset.compactYear='true';const text=th.textContent;th.title=text;th.innerHTML='流年<small>'+text.slice(3)+'</small>';}};sizeColumns();new MutationObserver(sizeColumns).observe(chart,{childList:true,subtree:true});

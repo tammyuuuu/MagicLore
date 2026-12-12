@@ -2,6 +2,7 @@ import {loadDerived} from './derived-loader.js';
 import {CHART_SYSTEMS,chartProfileInput} from './chart-profile.js';
 import {ensureDefaultPerson,readPeople,watchPeople,saveRelationship,relationshipScenes as scenes} from './person-store.js';
 import {read,archiveRef,STORES} from './profile-store.js';
+import {iconControl,revealTab} from './workspace-controls.js';
 import {homeIcon} from './home-icons.js';
 import {chartNavigation,pairDerived} from './chart-navigation.js';
 import {registerPWA} from './pwa.js';
@@ -9,6 +10,48 @@ import {topics,defaults} from './src/relationships/topics.js';
 
 const $=id=>document.getElementById(id),nav=document.querySelector('.ml-nav');
 const scripts=new Map(),sceneKey='magiclore_pair_scene_v1';
+const tools=$('pairTools'),dataDialog=$('pairData'),dataBody=$('pairDataBody');
+const tableButton=document.createElement('button'),modeButtons=new Map();
+const modeGroup=document.createElement('div');
+modeGroup.className='ws-segments';modeGroup.setAttribute('role','group');modeGroup.setAttribute('aria-label','西洋占星体系');
+let pairTables;
+for(const [mode,label] of [['modern','现代'],['classical','古典']]){
+  const button=document.createElement('button');
+  button.type='button';button.textContent=label;modeGroup.append(button);modeButtons.set(mode,button);
+  button.onclick=()=>{state.westernMode=mode;remember();syncTools();};
+}
+const settingsButton=iconControl(document.createElement('button'),'settings','盘面与相位设置');
+settingsButton.type='button';tableButton.type='button';tableButton.className='ws-table-button';
+tableButton.setAttribute('aria-haspopup','dialog');
+tools.append(modeGroup,tableButton,settingsButton);
+function syncTools(tables=pairTables){
+  pairTables=tables;
+  tools.hidden=moduleId!=='western'||!tables;
+  if(tools.hidden){
+    if(dataDialog.open)dataDialog.close();
+    return;
+  }
+  const mode=state.westernMode==='classical'?'classical':'modern';
+  for(const [id,button] of modeButtons)button.setAttribute('aria-pressed',String(id===mode));
+  tableButton.textContent=mode==='modern'?'相位矩阵':'行星状态表';
+  tables.redraw(mode==='classical');
+  const settings=tables.settings;
+  const update=()=>settingsButton.setAttribute('aria-expanded',String(settings.open));
+  settings.ontoggle=update;update();
+  settingsButton.onclick=()=>{settings.open=!settings.open;if(settings.open)settings.scrollIntoView({block:'nearest'});};
+  function showTable(){
+    $('pairDataTitle').textContent=tableButton.textContent;
+    dataBody.replaceChildren();
+    tables[mode==='modern'?'matrix':'classical'](dataBody);
+    if(!dataDialog.open)dataDialog.showModal();
+  }
+  tableButton.onclick=showTable;
+  if(dataDialog.open)showTable();
+}
+for(const [target,icon,label] of [
+  [$('pairBack'),'back','返回藏馆'],[$('swap'),'swap','交换 A 和 B'],
+  [$('pairArchive').querySelector('summary'),'folder','读取关系档案']
+])iconControl(target,icon,label);
 let moduleId,state,people,pairs,historyRows,sequence=0;
 function script(path){
   if(!scripts.has(path))scripts.set(path,new Promise((resolve,reject)=>{
@@ -44,7 +87,7 @@ function remember(){
   writeView(sessionStorage,sceneKey,JSON.stringify(state));
   if(state.id){
     const key='magiclore_pair_view_v1_'+state.id;
-    const view=JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,analysis:state.analysis,life:state.life});
+    const view=JSON.stringify({chart:state.chart,westernMode:state.westernMode,tables:state.tables,targets:state.targets,analysis:state.analysis,life:state.life});
     writeView(sessionStorage,key,view);
     writeView(localStorage,key,view);
   }
@@ -88,6 +131,9 @@ function controls(){
     for(const p of people)select.add(new Option(p.name,p.id));
     if(state[key]&&!people.some(p=>p.id===state[key]))select.add(new Option('档案不可用',state[key]));
     select.value=state[key]||'';
+    const name=select.selectedOptions[0]?.textContent||'选择人物';
+    select.title=name;
+    select.previousElementSibling.textContent=name;
     select.onchange=()=>{
       const next={a:state.a,b:state.b,[key]:select.value};
       if(state.legacy)Object.assign(next,{legacy:true,legacyRef:state.legacyRef,life:state.life});
@@ -96,7 +142,7 @@ function controls(){
   }
   $('swap').disabled=!state.a||!state.b||state.legacy;
   $('save').disabled=!state.a||!state.b||state.a===state.b||![state.a,state.b].every(id=>people.some(p=>p.id===id));
-  $('save').textContent=state.legacy?'关联并保存':'保存关系';
+  iconControl($('save'),'bookmark',state.legacy?'关联并保存':'保存关系');
   $('records').replaceChildren(new Option('读取关系档案',''),new Option('新建关系','new'));
   for(const pair of pairs)$('records').add(new Option(displayName(pair.a)+' × '+displayName(pair.b),'pair:'+pair.id));
   for(const {record,ref} of historyRows)$('records').add(new Option('旧灵数 · '+(record.title||record.isoA+' × '+record.isoB),'old:'+ref));
@@ -128,8 +174,8 @@ function choice(form,title,values,current,change){
 async function renderAnalysis(host,getInput,run){
   const system=moduleId,view=analysisView(),item=topics[system].find(([key])=>key===view.topic);
   const context=state.context??={scene:'通用',bride:''};
-  const names=['A · '+displayName(state.a),'B · '+displayName(state.b)];
-  $('kind').textContent=item[1];$('layers').textContent=names.join(' × ');
+  const names=['A','B'];
+
   const form=document.createElement('div'),output=document.createElement('section');form.className='pair-analysis-options';output.className='pair-evidence';
   output.dataset.topic=view.topic;host.append(form,output);
   choice(form,'关系场景',scenes.map(s=>[s,s]),context.scene,value=>{context.scene=value;remember();render();});
@@ -154,12 +200,16 @@ async function renderAnalysis(host,getInput,run){
   const api=system==='bazi'?globalThis.MagicLorePairBazi:globalThis.MagicLorePairVedic;
   const charts=await Promise.all(inputs.map(p=>api.snapshot(p)));if(run!==sequence)return;
   output.replaceChildren();api.render(output,view.topic,charts,options);
+  const convention=output.querySelector('.ws-convention');
+  if(convention)output.append(convention);
 }
 async function render(){
   const run=++sequence,host=$('result'),match=$('matchView');
   host.replaceChildren();match.replaceChildren();$('layers').textContent='';
+  if(moduleId==='life')$('chartNav').hidden=true;
   document.body.classList.toggle('nm-enabled',moduleId==='life');
-  $('kind').textContent={western:'关系对比盘',bazi:'八字关系分析',vedic:'印占关系分析',life:'灵数关系合盘'}[moduleId];
+  document.body.dataset.pairSystem=moduleId;
+  syncTools(null);
   try{
     const legacy=state.legacy&&read('relationship').find(r=>archiveRef(r)===state.legacyRef);
     if(!legacy||moduleId!=='life'){
@@ -174,22 +224,22 @@ async function render(){
     if(moduleId==='western'){
       const inputs={A:getInput('a','western'),B:getInput('b','western')};
       const inner=state.chart==='compareB'?'B':'A',outer=inner==='A'?'B':'A';
-      $('layers').textContent='内圈 '+inner+' · '+displayName(state[inner.toLowerCase()])+' ｜ 外圈 '+outer+' · '+displayName(state[outer.toLowerCase()])+'，'+outer+' 星落 '+inner+' 宫 · 回归黄道／Placidus';
+      $('layers').textContent='内圈 '+inner+' · 外圈 '+outer;
+      const onTables=tables=>{if(run===sequence)syncTools(tables);};
       host.textContent='正在加载星盘…';
       const spec=pairDerived[state.chart];
       const deps=['vendor/astronomy-engine.min.js'];
       if(!spec)deps.push('relationship-western.js');
       await dependencies(deps);if(run!==sequence)return;
       if(spec){
-        $('kind').textContent=spec.label;
-        $('layers').textContent='A · '+displayName(state.a)+' × B · '+displayName(state.b);
+        $('layers').textContent='';
         const api=await loadDerived();if(run!==sequence)return;
         api.mountPair(host,spec,inputs.A,inputs.B,{
-          fields:state.targets?.[state.chart],tables:()=>state.tables?.[state.chart],
+          onTables,fields:state.targets?.[state.chart],tables:()=>state.tables?.[state.chart],
           save(fields){(state.targets??={})[state.chart]=fields;remember();}
         });
       }else{
-        MagicLoreSynastry.renderComparison(host,inputs,inner);
+        MagicLoreSynastry.renderComparison(host,inputs,inner,onTables);
       }
       [...host.querySelectorAll('details')].forEach((el,i)=>{el.open=!!state.tables?.[state.chart]?.[i];});
     }else{
@@ -199,6 +249,12 @@ async function render(){
       if(run!==sequence)return;host.replaceChildren();
       if(legacy)$('layers').textContent='历史生日 '+dates.join(' × ')+' · 选择对应人物后可关联。';
       RelationshipUI.openDates(...dates,legacy?null:[{id:state.a,name:displayName(state.a)},{id:state.b,name:displayName(state.b)}],state.life);
+      const tabs=match.querySelector('.nr-tabs');
+      tabs.classList.add('ws-tabs');
+      $('chartNav').replaceChildren(tabs);
+      $('chartNav').hidden=false;
+      tabs.addEventListener('click',()=>{revealTab(tabs);rememberLife();});
+      revealTab(tabs);
     }
   }catch(e){
     if(run!==sequence)return;
@@ -220,6 +276,7 @@ function refresh(){
 }
 $('records').onchange=e=>{
   const value=e.target.value;
+  $('pairArchive').open=false;
   if(value.startsWith('pair:'))state=saved(pairs.find(p=>p.id===value.slice(5)));
   else if(value.startsWith('old:')){state=fromLegacy(value.slice(4));moduleId='life';history.replaceState(null,'','?module=life');}
   else state=fresh();

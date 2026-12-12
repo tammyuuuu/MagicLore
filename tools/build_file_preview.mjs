@@ -52,12 +52,12 @@ const pageStyles={
   "western",
   "mobile",
   "home",
-  "module-mobile",
   "numerology-mobile",
   "typography",
   "chart-navigation",
   "relationship",
-  "derived"
+  "derived",
+  "module-mobile"
  ]
 };
 for(const [page,layers] of Object.entries(pageStyles)){

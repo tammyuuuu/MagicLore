@@ -1,3 +1,4 @@
+import {iconControl,revealTab} from './workspace-controls.js';
 import {CHART_SYSTEMS,chartURL,chartProfileInput} from './chart-profile.js';
 import {listOrderedPeople,ensureDefaultPerson,getPerson,getSelectedPerson,selectPerson,watchPeople} from './person-store.js';
 import {PROFILE_ORDER_KEY} from './profile-order.js';
@@ -13,10 +14,10 @@ function mountControls(panel,system,view){
  const prefix={western:'mw',vedic:'vm',bazi:'bm',life:'nm'}[system];
  document.body.classList.add(prefix+'-enabled');
  const row=panel.querySelector('.mc-person-row'),mode=panel.querySelector('.mc-mode-row');
- const back=document.createElement('a');back.className=prefix+'-back';back.href='index.html#home';back.textContent='‹';back.setAttribute('aria-label','返回藏馆');row.prepend(back);
+ const back=document.createElement('a');back.className=prefix+'-back';back.href='index.html#home';iconControl(back,'back','返回藏馆');row.prepend(back);
  const edit=panel.querySelector('.mc-edit');edit.textContent='编辑';row.append(edit);
  const add=panel.querySelector('.mc-new');add.setAttribute('aria-label','新建人物档案');
- add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+ iconControl(add,'add','新建人物档案');
  const tabs=document.createElement('div');mode.prepend(tabs);
  if(system!=='vedic')panel.querySelector('.mc-settings').remove();
  if(system==='western'){
@@ -26,13 +27,14 @@ function mountControls(panel,system,view){
    return;
  }
  const [title,...items]=tabLists[system];
- tabs.className=prefix+'-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',title);
+ tabs.className=prefix+'-tabs ws-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',title);
  for(const [key,label] of items){
    const button=document.createElement('button');button.type='button';button.setAttribute('role','tab');button.dataset.key=key;
    button.textContent=label;button.setAttribute('aria-selected',String(key===items[0][0]));
    button.onclick=()=>{
      if(key==='match'){location.href='relationship.html?module=life';return;}
      for(const item of tabs.children)item.setAttribute('aria-selected',String(item===button));
+     revealTab(tabs);
      if(system==='bazi')view.bazi=label;
      if(system==='vedic'){view.hash=key==='transit'?'#transit':'#report';view.varga=key;}
    };
@@ -46,7 +48,7 @@ export async function installChartContext({header,nav,ready}){
  const transitIntro=document.querySelector('.library-transit-form')?.closest('section')?.querySelector('h1+p');if(transitIntro)transitIntro.textContent='使用当前人物档案作为本命，选择行运时刻。';
  const relocationIntro=document.querySelector('.library-relocation-page h1+p');if(relocationIntro)relocationIntro.textContent='使用当前人物档案，选择目的地对照四轴与宫位变化。';
  const old=new URLSearchParams(location.search).has('mlStore');
- const panel=document.createElement('section');panel.className='mc-context';panel.innerHTML='<div class="mc-person-row"><label>人物档案<select aria-label="选择人物档案"><option value="">选择档案</option></select></label><a class="mc-new">＋ 新建</a></div><div class="mc-mode-row"><span class="mc-current-mode"></span><details class="mc-settings"><summary>设置</summary><div class="mc-settings-menu"></div></details></div><p class="mc-status" role="status" hidden></p><a class="mc-edit" hidden>编辑出生资料 ›</a>';
+ const panel=document.createElement('section');panel.className='mc-context ws-header';panel.innerHTML='<div class="mc-person-row"><div class="ws-person"><select aria-label="选择人物档案"><option value="">选择档案</option></select><details class="ws-birth" hidden><summary aria-label="展开出生资料"><span></span></summary><div class="ws-birth-content"></div></details></div><a class="mc-new">＋ 新建</a></div><div class="mc-mode-row"><span class="mc-current-mode"></span><details class="mc-settings"><summary>设置</summary><div class="mc-settings-menu"></div></details></div><p class="mc-status" role="status" hidden></p><a class="mc-edit" hidden>编辑出生资料 ›</a>';
  header.after(panel);const choice=panel.querySelector('select'),message=panel.querySelector('.mc-status'),edit=panel.querySelector('.mc-edit'),newLink=panel.querySelector('.mc-new');
  newLink.href='index.html?mlCreate='+system+'#profiles';
  let activeId=null,activeFacts=null,sequence=0,deferredNatal=null;
@@ -77,19 +79,33 @@ export async function installChartContext({header,nav,ready}){
    const b=document.createElement('button');b.type='button';b.textContent='排盘参数';
    b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};
    panel.querySelector('.mc-settings-menu').append(b);
+   iconControl(panel.querySelector('.mc-settings summary'),'settings','印占设置');
  }
  const updateMode=()=>{const hash=location.hash.slice(1),choices=system==='western'?[...modes,...singleDerived]:modes;panel.querySelector('.mc-current-mode').textContent=(hash==='natal'?'排盘参数':choices.find(([key])=>key===hash)?.[1])||modes[0][1];};window.addEventListener('hashchange',updateMode);updateMode();
+ const birth=panel.querySelector('.ws-birth'),caption=birth.querySelector('span');
+ function profileCaption(person){
+   birth.hidden=!person;
+   if(!person)return;
+   const b=person.birth;
+   const text=[b.date.calendar==='lunar'?'农历 '+b.date.value:b.date.value,b.time,b.place.name].filter(Boolean).join(' · ');
+   caption.textContent=text||'出生资料待补全';
+   caption.title=caption.textContent;
+   choice.title=person.name;
+   birth.querySelector('summary').setAttribute('aria-label',caption.textContent+'，展开出生资料');
+ }
  const refresh=()=>{const selected=choice.value;choice.replaceChildren(new Option('选择档案',''));try{for(const person of listOrderedPeople())choice.append(new Option(person.name,person.id));choice.value=selected;}catch(e){message.textContent=e.message;message.hidden=false;}};refresh();
  const facts=p=>JSON.stringify([p?.birth,system==='bazi'&&p?.sex,system==='western'&&p?.residence]);
  async function apply(id,external=false){if(!external&&id!==activeId)rememberView();deferredNatal=null;const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
-  if(!id){if(!old){message.textContent='选择一份人物档案，或新建出生资料。';message.hidden=false;}return;}
+  if(!id){profileCaption(null);if(!old){message.textContent='选择一份人物档案，或新建出生资料。';message.hidden=false;}return;}
   edit.href='index.html?mlEdit='+encodeURIComponent(id)+'&mlCreate='+system+'#profiles';
   try{
    if(!external){
      selectPerson(id);
      const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
    }
-   activeFacts=facts(getPerson(id));
+   const person=getPerson(id);
+   profileCaption(person);
+   activeFacts=facts(person);
    if(loading){message.textContent='正在加载排盘资源…';message.hidden=false;return;}
    await new Promise(resolve=>setTimeout(resolve,0));
    if(run!==sequence)return;
@@ -119,7 +135,7 @@ export async function installChartContext({header,nav,ready}){
        selectPerson(null);
        const url=new URL(location.href);url.searchParams.delete('mlPerson');history.replaceState(null,'',url);
        apply('',true);
-     }else if(facts(person)!==activeFacts)apply(activeId,true);
+     }else if(facts(person)!==activeFacts)apply(activeId,true);else profileCaption(person);
    }catch(e){message.textContent=e.message;message.hidden=false;}
  }
  watchPeople(reconcile,[PROFILE_ORDER_KEY]);
@@ -128,6 +144,10 @@ export async function installChartContext({header,nav,ready}){
  let initial=new URLSearchParams(location.search).get('mlPerson');if(!initial&&!old){try{initial=getSelectedPerson()?.id;}catch{}}
  if(!old&&!initial&&(system==='western'||system==='vedic')&&!location.hash)location.hash='report';
  await apply(initial||'');
+ const birthFallback=document.createElement('p');
+ birthFallback.className='ws-birth-fallback';
+ birthFallback.textContent='出生资料可在「编辑」中查看和修改。';
+ birth.querySelector('.ws-birth-content').append(birthFallback);
  document.body.dataset.mlShell='true';
  document.querySelector('.ml-startup')?.remove();
  await ready;

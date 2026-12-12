@@ -5,6 +5,16 @@ export function table(headings,rows){
   const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
   return wrap;
 }
+export function convention(host,text){
+  let details=host.querySelector('.ws-convention');
+  if(!details){
+    details=element('details');
+    details.className='ws-convention';
+    details.append(element('summary','计算说明'));
+  }
+  details.append(element('p',text));
+  host.append(details);
+}
 export const info=(host,text)=>host.append(element('p',text));
 export function section(host,title,headers,rows){host.append(element('h3',title),table(headers,rows));}
 export function cached(calculate){

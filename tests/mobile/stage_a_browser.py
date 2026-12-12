@@ -116,7 +116,7 @@ def exercise(ctx, base, upgrade=False):
       const db=await import('./person-store.js');
       db.savePerson({...db.getPerson(id),name:'Updated'},id)
     }""", first)
-    a.wait_for_function("document.querySelector('#layers').textContent.includes('Updated')")
+    a.wait_for_function("document.querySelector('#personB').selectedOptions[0].textContent==='Updated'")
     assert not a.evaluate("localStorage.getItem('magiclore_pair_scene_v1')")
     archive = a.evaluate(shared)
     imported = b.evaluate("""async()=>{

@@ -24,4 +24,5 @@ export function settingsPanel(host,id,chart,refresh,points){
   mountDisplay(panel,rerender,{points,motion:chart.planets.some(p=>p.retrograde!=null),classical:chart.input.astrologyMode==='classical',noHouses:chart.noHouses});
   const settings={aspectOrbs:chart.input.aspectOrbs,disabledAspects:chart.input.disabledAspects};
   aspectControls(panel,settings,()=>{localStorage.setItem(key+id,JSON.stringify(settings));rerender();});
+  return panel;
 }

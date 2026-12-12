@@ -149,6 +149,17 @@ body.ml-shell.ml-me{background:#f7f8fd}
 body.ml-shell.ml-cool-page{--paper:#f7f8fd;background:#f7f8fd}
 
 body.ml-shell.ml-home{--paper:#f7f8fd;background:#f7f8fd}
+
+/* Utility buttons share the chart workspace's quieter secondary treatment. */
+.ml-me .me-backup .me-button {
+  min-height: 44px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.ml-me .me-backup .me-import {
+  background: transparent;
+  color: var(--accent);
+}
 /* Numerology: core numbers and relationships first; original explanations on demand. */
 body.ml-module.nm-enabled .ml-module-header{display:none!important}
 .nm-enabled .mc-context{margin:8px 12px 0}.nm-enabled .mc-person-row{align-items:center;gap:8px;min-height:48px}.nm-enabled .mc-person-row>label{font-size:0;gap:0}.nm-enabled .mc-person-row select{min-height:44px!important;border:0!important;background:transparent!important;font-size:16px!important;font-weight:600;padding:6px 24px 6px 0!important}

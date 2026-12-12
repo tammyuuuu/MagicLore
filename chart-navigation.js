@@ -1,3 +1,4 @@
+import {iconControl} from './workspace-controls.js';
 export const singleDerived=[
   ['secondary','次限盘','推运'],['solar','日返盘','推运'],['sky','天象盘','基础'],
   ['tertiary','三限盘','推运'],['lunar','月返盘','推运'],['solarArc','日弧盘','推运'],
@@ -37,7 +38,8 @@ export function chartNavigation(host,mode,current,onSelect,settings={}){
   host.classList.add('chart-navigation');
   host.innerHTML='<div class="chart-tab-row"><div role="tablist" aria-label="盘型" class="chart-tab-strip"></div><button type="button" class="chart-manage" aria-expanded="false">盘型管理</button></div><section class="chart-options" hidden></section>';
   const strip=host.querySelector('.chart-tab-strip'),manage=host.querySelector('.chart-manage'),panel=host.lastElementChild;
-  if(settings.system){manage.textContent='项目管理';strip.setAttribute('aria-label','分析项目');}
+  iconControl(manage,'list',settings.system?'项目管理':'盘型管理');
+  if(settings.system)strip.setAttribute('aria-label','分析项目');
   function activate(id){if(current!==id){current=id;onSelect(id);}draw();}
   const reveal=()=>{
     const button=strip.querySelector('[aria-selected="true"]');

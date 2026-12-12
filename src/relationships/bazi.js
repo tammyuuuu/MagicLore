@@ -3,7 +3,7 @@ import {STEM_BY_NAME,BRANCH_BY_NAME,ELEMENTS} from '../bazi/data/fundamentals.js
 import {SEXAGENARY_CYCLE} from '../bazi/data/sexagenary.js';
 import {BRANCH_CLASH,BRANCH_JOIN,STEM_JOIN,HARM,BREAK,TRIPLES,paired} from '../bazi/rules/interactions.js';
 import {generates,controls} from '../bazi/rules/judgmentFacts.js';
-import {info,section,table,cached} from './presentation.js';
+import {info,convention,section,table,cached} from './presentation.js';
 
 const keys=['year','month','day','hour'],labels=['年柱','月柱','日柱','时柱'];
 let worker,sequence=0;
@@ -52,7 +52,7 @@ const elementOf=p=>[STEM_BY_NAME[p.stem].element,BRANCH_BY_NAME[p.branch].elemen
 const godNotes={比肩:'同类分工',劫财:'资源分配',食神:'表达与照应',伤官:'表达与反馈',正财:'日常资源',偏财:'灵活调度',正官:'约定与责任',七杀:'压力与边界',正印:'支持与学习',偏印:'思路与支持'};
 export function render(host,topic,[a,b],options){
   const pair=[a,b],names=options.names;
-  info(host,'子平四柱 · 立春换年、节令定月、出生地民用时间、零点换日。');
+  convention(host,'子平四柱 · 立春换年、节令定月、出生地民用时间、零点换日。');
   if(topic==='pillars'){
     for(const [i,c] of pair.entries())section(host,names[i],['四柱',...labels],[['天干',...keys.map(k=>c.pillars[k].stem)],['地支',...keys.map(k=>c.pillars[k].branch)],['十神',...keys.map(k=>c.pillars[k].tenGod)],['藏干',...keys.map(k=>list(c.pillars[k].hiddenStems.map(h=>h.stem)))],['纳音',...keys.map(k=>c.pillars[k].nayin)]]);
     const x=a.pillars.day,y=b.pillars.day;info(host,'双方日主 '+x.stem+'、'+y.stem+'，天干对应'+list(stemLinks(x.stem,y.stem))+'。');
@@ -63,7 +63,7 @@ export function render(host,topic,[a,b],options){
     for(const [i,k] of keys.entries())for(const [j,l] of keys.entries()){
       const x=a.pillars[k],y=b.pillars[l];rows.push(['A '+labels[i]+' '+x.name,'B '+labels[j]+' '+y.name,list(stemLinks(x.stem,y.stem)),list(branchLinks(x.branch,y.branch))]);
     }
-    info(host,'按柱逐对列出同现规则。六合、五合只表示对应字出现；合化须在各自原局另审。');
+    convention(host,'按柱逐对列出同现规则。六合、五合只表示对应字出现；合化须在各自原局另审。');
     host.append(table(['A 柱','B 柱','天干','地支'],rows));
     const sets=crossSets(a,b);if(sets.length)section(host,'跨盘三支齐见',['规则','三支','实际柱位'],sets);
   }else if(topic==='gods'){
@@ -80,7 +80,7 @@ export function render(host,topic,[a,b],options){
       section(host,names[i]+' · 月令 '+c.month+' · 日主 '+c.pillars.day.stem+' '+c.strength,['五行','本盘明字数','本盘喜忌','对方对应柱'],ELEMENTS.map(e=>[e,own.filter(v=>v===e).length,c.ready?(c.favorable.includes(e)?'喜':c.avoid.includes(e)?'忌':'未定喜忌'):'待定',list(keys.flatMap((k,j)=>elementOf(other.pillars[k]).includes(e)?[labels[j]+other.pillars[k].name]:[]))]));
       if(!c.ready)info(host,names[i]+' 的喜忌暂缓判定。'+list(c.reasons));
     }
-    info(host,'明字数统计四干和四支本五行。旺衰及喜忌取各自原局的月令、根气与格局；对方出现相同五行只作为对照。');
+    convention(host,'明字数统计四干和四支本五行。旺衰及喜忌取各自原局的月令、根气与格局；对方出现相同五行只作为对照。');
   }else if(topic==='spouse'){
     info(host,'日支夫妻宫为 '+a.pillars.day.branch+' 与 '+b.pillars.day.branch+'。两支互动为 '+list(branchLinks(a.pillars.day.branch,b.pillars.day.branch))+'。');
     if(options.bride===null){info(host,'选择传统婚配角色后显示双方夫妻星。');return;}

@@ -39,3 +39,14 @@ body.ml-shell.ml-me{background:#f7f8fd}
 body.ml-shell.ml-cool-page{--paper:#f7f8fd;background:#f7f8fd}
 
 body.ml-shell.ml-home{--paper:#f7f8fd;background:#f7f8fd}
+
+/* Utility buttons share the chart workspace's quieter secondary treatment. */
+.ml-me .me-backup .me-button {
+  min-height: 44px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.ml-me .me-backup .me-import {
+  background: transparent;
+  color: var(--accent);
+}

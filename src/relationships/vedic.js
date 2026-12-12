@@ -6,7 +6,7 @@ import {houseLordStructure} from '../vedic/metadata/rulers.js';
 import {GRAHA_METADATA} from '../vedic/metadata/grahas.js';
 import {RASHI_METADATA} from '../vedic/metadata/rashis.js';
 import {ashtakoota,countFrom} from './koota.js';
-import {cached,element,info,section,table} from './presentation.js';
+import {cached,element,info,section,table,convention} from './presentation.js';
 
 export const snapshot=cached(input=>calculateVedicChart(input,{ayanamsaMode:'lahiri',nodeType:'true'}));
 const divisional=new WeakMap();
@@ -26,7 +26,7 @@ export function crossAspects(source,target){
 export const activeDasha=(chart,time)=>time>=chart.utc?chart.dasha.timeline.find(r=>time>=r.start&&time<r.end):null;
 export function render(host,topic,pair,options){
  const {names}=options,moons=pair.map(c=>planet(c,'Moon'));
- info(host,'恒星黄道 · Lahiri 岁差 · 整宫制 · 近似真交点。');
+ convention(host,'恒星黄道 · Lahiri 岁差 · 整宫制 · 近似真交点。');
  if(topic==='d1'||topic==='d9'){
    const charts=topic==='d1'?pair:pair.map(ninth),grid=element('div');grid.className='pair-vargas';host.append(grid);
    charts.forEach((c,i)=>{
@@ -46,7 +46,7 @@ export function render(host,topic,pair,options){
      const rows=c.grahas.filter(p=>GRAHA_DRISHTI[p.name]).map(p=>[label(p.name)+' · '+sign(p),other.grahas.filter(q=>p.signIndex===q.signIndex).map(q=>label(q.name)).join('、')||'—',hits.filter(h=>h.source===p.name).map(h=>label(h.target)+'（第 '+h.distance+' 照）').join('、')||'—']);
      section(host,names[i]+' → '+names[1-i],['发出星','对方同座星','对方受照星'],rows);
    }
-   info(host,'按 D1 星座顺数。七曜取第七照，火星加四、八照，木星加五、九照，土星加三、十照。交点只列作接受方。');
+   convention(host,'按 D1 星座顺数。七曜取第七照，火星加四、八照，木星加五、九照，土星加三、十照。交点只列作接受方。');
  }else if(topic==='seventh'){
    for(const [i,c] of pair.entries()){
      section(host,names[i],['分盘','七宫','主星落点','对方落入此七宫的星'],[[c,pair[1-i],'D1'],[ninth(c),ninth(pair[1-i]),'D9']].map(([chart,other,v])=>{
@@ -70,6 +70,6 @@ export function render(host,topic,pair,options){
      const [a,b]=cycles,start=Math.max(+a.start,+b.start,...pair.map(c=>+c.utc)),end=Math.min(+a.end,+b.end);
      info(host,'双方同时处于 '+label(a.lord)+'／'+label(b.lord)+' 大运的交集为 '+new Date(start).toISOString().slice(0,19)+' 至 '+new Date(end).toISOString().slice(0,19)+' UTC。');
    }
-   info(host,'Vimshottari 大运按出生月宿余额起算，年长 365.2425 日。');
+   convention(host,'Vimshottari 大运按出生月宿余额起算，年长 365.2425 日。');
  }
 }

@@ -7,9 +7,10 @@ export const names=labels;
 const glyphs={Sun:'☉',Moon:'☽',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'♅',Neptune:'♆',Pluto:'♇'};
 export const signs=['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'];
 const zodiac=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
-export function wheel(c,natalOverlay=null,comparison=null) {
+const modernPlanets=new Set(['Uranus','Neptune','Pluto']);
+export function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
   const show=displayOptions(),annotated=show.degrees||show.retro;
-  const visible=name=>show[name]??!!glyphs[name];
+  const visible=name=>(!classical||!modernPlanets.has(name))&&(show[name]??!!glyphs[name]);
   const extra=['NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
   const rulers=['♂','♀','☿','☽','☉','☿','♀','♂','♃','♄','♄','♃'];
   const size=638,center=310,aspectRadius=165;

@@ -1,3 +1,4 @@
+import {relationshipTables} from './relationshipTables.js';
 import {settingsPanel,chartOptions} from './viewOptions.js';
 import {withPoints} from './wheelSettings.js';
 import {calculateWesternChart,houseOf} from './calculateWesternChart.js';
@@ -21,7 +22,7 @@ function table(headers,rows){
 }
 const meanings={Sun:'自我表达',Moon:'情绪需要',Mercury:'沟通方式',Venus:'亲近感',Mars:'行动节奏',Jupiter:'成长期待',Saturn:'承诺与责任',Uranus:'自主空间',Neptune:'理想与期待',Pluto:'权力与边界'};
 const tone={0:'这两个主题容易集中在同一件事上。',60:'可以通过主动合作建立连接。',90:'节奏容易产生摩擦，适合先说清各自需要。',120:'双方较容易顺着对方的节奏回应。',180:'双方可能从不同立场回应同一件事，适合轮流表达。'};
-export function renderComparison(host,inputs,innerId){
+export function renderComparison(host,inputs,innerId,onTables){
   const outerId=innerId==='A'?'B':'A';
   const inner=chartOptions('compare',withPoints(base(inputs[innerId]))),outer=withPoints(base(inputs[outerId]));
   const data=compareCharts(inner,outer,inner.input);
@@ -29,7 +30,14 @@ export function renderComparison(host,inputs,innerId){
   const inside=placements(inner,outer),outside=placements(outer,inner);
   host.innerHTML='<div class="pair-wheel"></div><p class="pair-selection" role="status"></p><details><summary>双方行星与双向落宫</summary><div></div></details><details><summary>跨盘相位矩阵</summary><div></div></details><section class="pair-reading"><h3>关系解析</h3></section>';
   const wheelHost=host.querySelector('.pair-wheel');
-  wheelHost.innerHTML=wheel({...outer,asc:inner.asc,mc:inner.mc,cusps:inner.cusps},inner,{inner:innerId,outer:outerId,hits:data.hits.slice(0,24)});
+  function redraw(classical=false){
+    wheelHost.innerHTML=wheel(
+      {...outer,asc:inner.asc,mc:inner.mc,cusps:inner.cusps},
+      inner,{inner:innerId,outer:outerId,hits:data.hits.slice(0,24)},{classical}
+    );
+    host.querySelector('.pair-selection').textContent='';
+  }
+  if(!onTables)redraw();
   const notice=host.querySelector('.pair-selection');
   function select(group){
     if(!group)return;
@@ -46,8 +54,10 @@ export function renderComparison(host,inputs,innerId){
       positions.lastElementChild.insertAdjacentHTML('beforeend',table([id+' 星体','位置','运动',id+' 本命宫','落 '+other+' 宫'],planets.map(p=>[names[p.name],shortPosition(p.longitude),p.retrograde==null?'—':p.retrograde?'逆行':'顺行',p.house,p.overlayHouse])));
     }
   }};
+  matrix.dataset.pairMatrix='';
+  matrix.buildTable=()=>table([outerId+' ／ '+innerId,...data.innerPlanets.map(p=>names[p.name])],data.matrix.map((row,i)=>[names[data.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]))+'<p>格内为相位偏差。类型和容许度可在盘面与相位设置中调整。</p>';
   matrix.ontoggle=()=>{if(matrix.open&&!matrix.lastElementChild.childElementCount){
-    matrix.lastElementChild.innerHTML=table([outerId+' ／ '+innerId,...data.innerPlanets.map(p=>names[p.name])],data.matrix.map((row,i)=>[names[data.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]))+'<p>格内为相位偏差。类型和容许度可在盘面与相位设置中调整。</p>';
+    matrix.lastElementChild.innerHTML=matrix.buildTable();
   }};
   const reading=host.querySelector('.pair-reading');
   for(const hit of data.hits.slice(0,3)){
@@ -65,6 +75,15 @@ export function renderComparison(host,inputs,innerId){
       i<12?i+1:['ASC','DSC','MC','IC'][i-12],shortPosition(x),shortPosition(other[i])
     ])));
   };
-  settingsPanel(host,'compare',inner,()=>renderComparison(host,inputs,innerId),true);
+  const settings=settingsPanel(host,'compare',inner,()=>renderComparison(host,inputs,innerId,onTables),true);
+  const convention=document.createElement('details'),caption=document.createElement('summary'),description=document.createElement('p');
+  convention.className='ws-convention';
+  caption.textContent='排盘说明';
+  description.textContent='回归黄道 · Placidus 宫制。内圈宫头用于绘制外圈星体的落宫，参数表同时列出反向落宫。';
+  convention.append(caption,description);host.append(convention);
+  relationshipTables(host,onTables,()=>[
+    {label:innerId+' · 本命（内圈）',chart:inner},
+    {label:outerId+' · 本命（外圈）',chart:outer}
+  ],settings,redraw);
   if(!data.hits.length)reading.append('当前容许度内没有主要跨盘相位。');
 }
