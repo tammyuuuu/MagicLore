@@ -5,15 +5,16 @@ import {normalizeNavigation,chartTypes} from '../../chart-navigation.js';
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};}
 test('关系独立 ID，交换仅保存时生效；冲突导入重连、重复导入幂等',async()=>{
  const s=storage(),a=ensureDefaultPerson(s),b=savePerson({...a,name:'乙'},null,s);
- const pair=saveRelationship({a:a.id,b:b.id},s);
+ const pair=saveRelationship({a:a.id,b:b.id,context:{scene:'婚恋',bride:'a'}},s);
  assert.throws(()=>saveRelationship({...pair,b:a.id},s));
- const swapped=saveRelationship({...pair,a:b.id,b:a.id},s);assert.equal(pair.id,swapped.id);
+ const swapped=saveRelationship({...pair,a:b.id,b:a.id,context:{scene:'婚恋',bride:'b'}},s);assert.equal(pair.id,swapped.id);
  assert.throws(()=>saveRelationship(pair,s),/变更/);
  const original=exportProfiles(s);savePerson({...b,name:'修改后'},b.id,s);
  await importProfiles(JSON.stringify(original),s);await importProfiles(JSON.stringify(original),s);
  const recovered=readPeople(s);assert.equal(recovered.pairs.length,2);
  const other=recovered.pairs.find(p=>p.conflictOf===pair.id);
  assert.equal(recovered.records.find(p=>p.id===other.a).name,'乙');
+ assert.equal(other.context.bride,'b');
  const copy=storage();await importProfiles(JSON.stringify(exportProfiles(s)),copy);assert.deepEqual(readPeople(copy).pairs,recovered.pairs);
 });
 test('可见导航始终有一项，新盘型只进入已自定义用户的候选菜单',()=>{

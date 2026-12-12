@@ -4,6 +4,10 @@ import { getHiddenStems } from '../data/hiddenStems.js';
 import { getTenGod } from '../rules/tenGods.js';
 import { getSexagenary } from '../data/sexagenary.js';
 import lunar from 'lunar-javascript';
+import {baziSnapshot} from '../../relationships/baziSnapshot.js';
+globalThis.MagicLoreBaziSnapshot=baziSnapshot;
+if(typeof document!=='undefined'&&document.getElementById('form'))mountBazi();
+function mountBazi(){
 const import_lunar_javascript={default:lunar};
   if (new URLSearchParams(location.search).get("embed") === "1") document.body.classList.add("embedded");
   var MVP_SAMPLE = { gender: "male", date: "2000-01-01", time: "05:30", place: "\u6B66\u6C49", timezoneId: "Asia/Shanghai", longitude: "114.3055", latitude: "30.5928" };
@@ -293,3 +297,4 @@ window.magicLoreBazi={restore(input){
   window.dispatchEvent(new Event('magiccat-place-restored'));
   showModule('chart');submit();
 },getInput:inputSnapshot,getResult:()=>activeResult};
+}

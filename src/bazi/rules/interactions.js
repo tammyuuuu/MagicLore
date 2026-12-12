@@ -5,7 +5,7 @@ export const BRANCH_JOIN=[['子丑','土'],['寅亥','木'],['卯戌','火'],['�
 export const STEM_JOIN=[['甲己','土'],['乙庚','金'],['丙辛','水'],['丁壬','木'],['戊癸','火']];
 export const TRIPLES=[['申子辰','水','三合'],['亥卯未','木','三合'],['寅午戌','火','三合'],['巳酉丑','金','三合'],
  ['寅卯辰','木','三会'],['巳午未','火','三会'],['申酉戌','金','三会'],['亥子丑','水','三会']];
-const HARM=['子未','丑午','寅巳','卯辰','申亥','酉戌'],BREAK=['子酉','卯午','辰丑','未戌','寅亥','巳申'];
+export const HARM=['子未','丑午','寅巳','卯辰','申亥','酉戌'],BREAK=['子酉','卯午','辰丑','未戌','寅亥','巳申'];
 export const paired=(list,a,b)=>a!==b&&list.some(s=>(Array.isArray(s)?s[0]:s).includes(a)&&(Array.isArray(s)?s[0]:s).includes(b));
 const touches=(a,b)=>a.some(id=>b.includes(id));
 const relation=(kind,nodes,layer='branch',extra={})=>({kind,layer,ids:nodes.map(n=>n.id),chars:nodes.map(n=>layer==='stem'?n.stem:n.branch),state:'present',...extra});

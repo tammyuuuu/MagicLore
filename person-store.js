@@ -5,6 +5,8 @@ import {loadProfileCalendar} from './profile-calendar-loader.js';
 import {orderedProfileKeys} from './profile-order.js';
 import {PROFILE_ORDER_KEY} from './profile-order.js';
 import {PROFILE_GROUPS_KEY,readGroups,validateGroups,mergeGroups} from './profile-groups.js';
+export const relationshipScenes=['通用','朋友','家人','同事','合作伙伴','婚恋'];
+const validContext=value=>value&&relationshipScenes.includes(value.scene)&&['','a','b'].includes(value.bride);
 export const PEOPLE_KEY='magiclore_people_v1';
 const PENDING='magiclore_people_pending_v1',JOURNAL='magiclore_people_recovery_v1';
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -39,6 +41,7 @@ export function validatePeople(data){
     if(!Array.isArray(data.pairs)||data.pairs.length>10000)throw Error('关系档案列表无效。');
     const ids=new Set(),people=new Set(data.records.map(p=>p.id));
     for(const pair of data.pairs){
+      if(pair.context!==undefined&&!validContext(pair.context))throw Error('关系档案的场景或婚配角色无效。');
       if(!idValid(pair.id)||ids.has(pair.id)||!people.has(pair.a)||!people.has(pair.b)||pair.a===pair.b||!Number.isSafeInteger(pair.revision)||pair.revision<1)throw Error('关系档案引用或版本无效。');
       ids.add(pair.id);
     }
@@ -98,13 +101,14 @@ export function savePerson(facts,id=null,storage=localStorage){
   const p={...copy(facts),id:old?.id||newId(),revision:(old?.revision||0)+1,createdAt:old?.createdAt||now,updatedAt:now,deletedAt:old?.deletedAt||null};validatePerson(p);
   if(index<0)data.records.unshift(p);else data.records[index]=p;saveEnvelope(data,storage);return copy(p);
 }
-export function saveRelationship({id,a,b,revision,legacyRef=null},storage=localStorage){
+export function saveRelationship({id,a,b,revision,legacyRef=null,context},storage=localStorage){
   const data=readPeople(storage),pairs=data.pairs??=[];
   if(a===b||![a,b].every(id=>data.records.some(p=>p.id===id&&!p.deletedAt)))throw Error('请选择两份有效且不同的人物档案。');
   const existing=id&&pairs.find(p=>p.id===id);
   if(id&&(!existing||existing.revision!==revision||existing.deletedAt))throw Error('关系档案已变更，请重新读取后保存。');
   if(existing&&![existing.a,existing.b].every(id=>id===a||id===b))throw Error('更换人物请建立新草稿。');
   const pair=existing||{id:newId(),revision:0,legacyRef};
+  if(context){if(!validContext(context))throw Error('关系场景或婚配角色无效。');pair.context={scene:context.scene,bride:context.bride};}
   Object.assign(pair,{a,b,revision:pair.revision+1,deletedAt:null});
   if(!existing)pairs.push(pair);
   saveEnvelope(data,storage);return copy(pair);

@@ -1,10 +1,11 @@
 import {loadDerived} from './derived-loader.js';
 import {CHART_SYSTEMS,chartProfileInput} from './chart-profile.js';
-import {ensureDefaultPerson,readPeople,saveRelationship} from './person-store.js';
+import {ensureDefaultPerson,readPeople,saveRelationship,relationshipScenes as scenes} from './person-store.js';
 import {read,archiveRef} from './profile-store.js';
 import {homeIcon} from './home-icons.js';
 import {chartNavigation,pairDerived} from './chart-navigation.js';
 import {registerPWA} from './pwa.js';
+import {topics,defaults} from './src/relationships/topics.js';
 
 const $=id=>document.getElementById(id),nav=document.querySelector('.ml-nav');
 const scripts=new Map(),sceneKey='magiclore_pair_scene_v1';
@@ -21,7 +22,7 @@ function readState(key,store){
   try{return JSON.parse(store.getItem(key));}catch{return null;}
 }
 function remember(){
-  if(state.id)localStorage.setItem('magiclore_pair_view_v1_'+state.id,JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,life:state.life}));
+  if(state.id)localStorage.setItem('magiclore_pair_view_v1_'+state.id,JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,analysis:state.analysis,life:state.life}));
   sessionStorage.setItem(sceneKey,JSON.stringify(state));
   localStorage.setItem(sceneKey,JSON.stringify(state));
 }
@@ -35,7 +36,7 @@ function displayName(id){return people.find(p=>p.id===id)?.name||'档案不可�
 function fresh(fields={}){return {a:'',b:'',chart:'compareA',...fields};}
 function saved(pair){
   const view=readState('magiclore_pair_view_v1_'+pair.id,localStorage)||{};
-  return fresh({...view,...pair});
+  return fresh({...view,...pair,context:pair.context?{...pair.context}:undefined});
 }
 function fromLegacy(ref){
   const record=read('relationship').find(r=>archiveRef(r)===ref);
@@ -91,12 +92,52 @@ function navigation(){
     link.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(id===moduleId)return;rememberLife();moduleId=id;history.pushState(null,'',link.href);refresh();};nav.append(link);
   }
 }
+function analysisView(){
+  state.analysis??={};
+  return state.analysis[moduleId]??={topic:defaults[moduleId][0]};
+}
+function choice(form,title,values,current,change){
+  const label=document.createElement('label'),select=document.createElement('select');
+  label.textContent=title;for(const [value,text] of values)select.add(new Option(text,value));
+  select.value=current;select.onchange=()=>change(select.value);label.append(select);form.append(label);
+}
+async function renderAnalysis(host,getInput,run){
+  const system=moduleId,view=analysisView(),item=topics[system].find(([key])=>key===view.topic);
+  const context=state.context??={scene:'通用',bride:''};
+  const names=['A · '+displayName(state.a),'B · '+displayName(state.b)];
+  $('kind').textContent=item[1];$('layers').textContent=names.join(' × ');
+  const form=document.createElement('div'),output=document.createElement('section');form.className='pair-analysis-options';output.className='pair-evidence';
+  output.dataset.topic=view.topic;host.append(form,output);
+  choice(form,'关系场景',scenes.map(s=>[s,s]),context.scene,value=>{context.scene=value;remember();render();});
+  if(item[2]==='婚恋'&&context.scene!=='婚恋'){output.textContent='此项目用于婚恋场景。选择「婚恋」后可查看。';return;}
+  if(['spouse','koota'].includes(view.topic))choice(form,'传统婚配角色',[['','请选择'],['a',names[0]+' 为新娘，B 为新郎'],['b',names[1]+' 为新娘，A 为新郎']],context.bride,value=>{context.bride=value;remember();render();});
+  if(view.topic==='koota'&&!context.bride){output.textContent='请选择角色后查看八项分值。';return;}
+  const today=new Date().toISOString().slice(0,10);
+  const options={names,scene:context.scene,bride:context.bride==='a'?0:context.bride==='b'?1:null,year:view.year??Number(today.slice(0,4)),date:view.date??today};
+  if(view.topic==='luck'||view.topic==='dasha'){
+    const annual=view.topic==='luck',key=annual?'year':'date',label=document.createElement('label'),input=document.createElement('input');
+    label.textContent=annual?'分析年度（立春起）':'查询日期（UTC 零时）';
+    Object.assign(input,{type:annual?'number':'date',value:String(options[key]),required:true});
+    if(annual)Object.assign(input,{min:'1901',max:'2100',step:'1'});
+    input.onchange=()=>{if(!input.checkValidity()){output.textContent='请填写有效的查询时期。';return;}view[key]=annual?Number(input.value):input.value;remember();render();};
+    label.append(input);form.append(label);
+  }
+  const inputs=[getInput('a',system),getInput('b',system)];
+  if(view.topic==='luck'&&inputs.some(p=>Number(p.date.slice(0,4))>options.year)){output.textContent='请选择双方出生年份之后或当年的立春年度。';return;}
+  output.textContent='正在计算双方命盘…';
+  if(system==='vedic')await script('vendor/astronomy-engine.min.js');
+  if(system==='bazi'&&location.protocol==='file:')await script('bazi_app.js');
+  if(run!==sequence)return;
+  await script('relationship-'+system+'.js');if(run!==sequence)return;
+  const api=system==='bazi'?globalThis.MagicLorePairBazi:globalThis.MagicLorePairVedic;
+  const charts=await Promise.all(inputs.map(p=>api.snapshot(p)));if(run!==sequence)return;
+  output.replaceChildren();api.render(output,view.topic,charts,options);
+}
 async function render(){
   const run=++sequence,host=$('result'),match=$('matchView');
   host.replaceChildren();match.replaceChildren();$('layers').textContent='';
   document.body.classList.toggle('nm-enabled',moduleId==='life');
-  $('kind').textContent={western:'关系对比盘',bazi:'八字合婚',vedic:'印占关系匹配',life:'灵数关系合盘'}[moduleId];
-  if(moduleId==='bazi'||moduleId==='vedic'){host.textContent='关系分析待开放';return;}
+  $('kind').textContent={western:'关系对比盘',bazi:'八字关系分析',vedic:'印占关系分析',life:'灵数关系合盘'}[moduleId];
   try{
     const legacy=state.legacy&&read('relationship').find(r=>archiveRef(r)===state.legacyRef);
     if(!legacy||moduleId!=='life'){
@@ -107,6 +148,7 @@ async function render(){
       try{return chartProfileInput(state[key],system,system==='western'?{system:'placidus',nodeType:'mean'}:{});}
       catch(e){throw Error(key.toUpperCase()+' · '+displayName(state[key])+'：'+e.message);}
     };
+    if(topics[moduleId]){await renderAnalysis(host,getInput,run);return;}
     if(moduleId==='western'){
       const inputs={A:getInput('a','western'),B:getInput('b','western')};
       const inner=state.chart==='compareB'?'B':'A',outer=inner==='A'?'B':'A';
@@ -142,10 +184,14 @@ async function render(){
 }
 function refresh(){
   controls();navigation();$('notice').textContent='';
-  const tabs=$('chartNav');tabs.replaceChildren();tabs.hidden=moduleId!=='western';
+  const tabs=$('chartNav');tabs.replaceChildren();tabs.hidden=moduleId==='life';
   if(moduleId==='western'){
     let mounting=true;
     chartNavigation(tabs,'pair',state.chart,id=>{state.chart=id;remember();if(!mounting)render();});mounting=false;
+  }else if(topics[moduleId]){
+    let mounting=true;const view=analysisView();
+    chartNavigation(tabs,'pair',view.topic,id=>{view.topic=id;remember();if(!mounting)render();},
+      {system:moduleId,types:topics[moduleId],defaults:new Set(defaults[moduleId])});mounting=false;
   }
   render();
 }
@@ -160,7 +206,7 @@ $('save').onclick=()=>{try{
   const pair=saveRelationship(state);
   Object.assign(state,pair,{legacy:false});remember();setup();refresh();$('notice').textContent='关系档案已保存';
 }catch(e){$('notice').textContent=e.message;}};
-$('swap').onclick=()=>{[state.a,state.b]=[state.b,state.a];remember();refresh();};
+$('swap').onclick=()=>{[state.a,state.b]=[state.b,state.a];if(state.context?.bride)state.context.bride=state.context.bride==='a'?'b':'a';remember();refresh();};
 $('matchView').addEventListener('click',rememberLife);
 $('result').addEventListener('toggle',e=>{
   if(moduleId!=='western'||e.target.tagName!=='DETAILS'||!e.target.isConnected)return;
