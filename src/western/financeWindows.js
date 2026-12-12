@@ -1,5 +1,5 @@
-import {calculateWesternChart,houseOf} from './calculateWesternChart.js';
-import {localToUtc,tropicalLongitude,isRetrograde} from '../vedic/astronomy.js';
+import {calculateWesternChart,houseOf,zodiacOffset} from './calculateWesternChart.js';
+import {localToUtc,tropicalLongitude,isRetrograde,julianTimes} from '../vedic/astronomy.js';
 const day=86400000;
 const rulers=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter'];
 const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',MC:'天顶'};
@@ -37,6 +37,7 @@ export function financeSignals(targets,positions){
 export function scanFinanceWindows(input,startDate,options={}){
  return (async()=>{
  const natal=calculateWesternChart(input),targets=financeTargets(natal);
+ const offset=utc=>input.zodiac&&input.zodiac!=='tropical'?zodiacOffset(input,julianTimes(utc).jde):0;
  if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate))throw new Error('请填写完整扫描起始日期。');
  const start=localToUtc(startDate,'12:00',input.offset),endLocal=new Date(`${startDate}T12:00:00Z`);
  if(endLocal.toISOString().slice(0,10)!==startDate)throw new Error('扫描日期无效。');
@@ -47,7 +48,8 @@ export function scanFinanceWindows(input,startDate,options={}){
  const active=new Map(),windows=[],months=new Map(),total=Math.round((end-start)/day);
  for(let i=0;i<total;i++){
   const utc=new Date(start.getTime()+i*day),date=new Date(Date.parse(`${startDate}T12:00:00Z`)+i*day).toISOString().slice(0,10);
-  const positions=Object.fromEntries(['Jupiter','Saturn','Uranus','Neptune','Pluto'].map(name=>[name,tropicalLongitude(name,utc)]));
+  const shift=offset(utc);
+  const positions=Object.fromEntries(['Jupiter','Saturn','Uranus','Neptune','Pluto'].map(name=>[name,tropicalLongitude(name,utc)-shift]));
   const seen=new Set(),month=date.slice(0,7);if(!months.has(month))months.set(month,{month,income:0,shared:0,pressure:0,days:0});const bucket=months.get(month);bucket.days++;
   for(const hit of financeSignals(targets,positions)){
    if(seen.has(hit.key))continue;seen.add(hit.key);bucket[hit.category]+=1-hit.orb/2;
@@ -58,7 +60,7 @@ export function scanFinanceWindows(input,startDate,options={}){
   for(const key of active.keys())if(!seen.has(key))active.delete(key);
   if(i%90===0){options.onProgress?.(Math.round(100*i/total));await new Promise(resolve=>setTimeout(resolve,0));}
  }
- for(const row of windows){const peakUtc=localToUtc(row.peak,'12:00',input.offset);row.transitHouse=houseOf(tropicalLongitude(row.planet,peakUtc),natal.cusps);row.retrograde=isRetrograde(row.planet,peakUtc);Object.assign(row,financeWindowReading(row,windows),financeExplanation(row,natal));}
+ for(const row of windows){const peakUtc=localToUtc(row.peak,'12:00',input.offset);row.transitHouse=houseOf(tropicalLongitude(row.planet,peakUtc)-offset(peakUtc),natal.cusps);row.retrograde=isRetrograde(row.planet,peakUtc);Object.assign(row,financeWindowReading(row,windows),financeExplanation(row,natal));}
  options.onProgress?.(100);
  const monthly=[...months.values()].map(row=>({...row,income:row.income/row.days,shared:row.shared/row.days,pressure:row.pressure/row.days}));const maximum=Math.max(1e-9,...monthly.flatMap(row=>[row.income,row.shared,row.pressure]));
  return {start:startDate,end:new Date(endLocal.getTime()-day).toISOString().slice(0,10),targets,windows:windows.sort((a,b)=>a.minOrb-b.minOrb||a.start.localeCompare(b.start)),days:total,monthly:monthly.map(row=>({...row,income:100*row.income/maximum,shared:100*row.shared/maximum,pressure:100*row.pressure/maximum}))};

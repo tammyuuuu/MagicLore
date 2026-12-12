@@ -1,5 +1,6 @@
 import {houseOf} from './calculateWesternChart.js';
-import {tropicalLongitude} from '../vedic/astronomy.js';
+import {zodiacOffset} from './calculateWesternChart.js';
+import {tropicalLongitude,julianTimes} from '../vedic/astronomy.js';
 const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',MC:'天顶'};
 const roles={Sun:'自我方向与认可',Moon:'情感需要与安全感',Mercury:'判断、学习与表达',Venus:'亲近方式与价值选择',Mars:'行动、欲望与边界',Jupiter:'成长、学习与发展空间',Saturn:'责任、规则与长期积累',Uranus:'独立与改变旧方式',Neptune:'理想、想象与感受边界',Pluto:'深层调整与权责关系',MC:'职业方向与社会位置'};
 const labels={0:'合相',60:'六合',90:'刑相',120:'拱相',180:'对冲'};
@@ -12,7 +13,7 @@ export function transitThemes(natal,current,options={}){
  const groups=new Map();
  for(const t of current.planets.filter(p=>unified?Boolean(weights[p.name]):short?['Sun','Moon','Mercury','Venus','Mars'].includes(p.name):weights[p.name]>=3))for(const n of [...natal.planets,{name:'MC',longitude:natal.mc}].filter(p=>short?['Sun','Moon','Mercury','Venus','Mars','MC'].includes(p.name):names[p.name])){
   const gap=Math.abs(((t.longitude-n.longitude+540)%360)-180);
-  for(const angle of [0,60,90,120,180]){const orb=Math.abs(gap-angle);if(orb>(unified?(current.input?.transitOrb??3):short?(t.name==='Moon'?1.5:2):3)||excluded.has(`${t.name}:${n.name}:${angle}`))continue;
+  for(const angle of [0,60,90,120,180]){if(current.input?.disabledAspects?.includes(angle))continue;const orb=Math.abs(gap-angle);if(orb>(unified?(current.input?.transitOrb??3):short?(t.name==='Moon'?1.5:2):3)||excluded.has(`${t.name}:${n.name}:${angle}`))continue;
    const transitHouse=houseOf(t.longitude,natal.cusps),links=new Map();
    if(n.name==='MC')links.set(10,{weight:10,reason:'相位直接触及天顶，天顶关联职业方向与社会位置'});
    else{
@@ -40,7 +41,8 @@ export function transitThemes(natal,current,options={}){
 export function transitDuration(aspect,natal,current){
  const long=['Jupiter','Saturn','Uranus','Neptune','Pluto'].includes(aspect.planet),step=long?86400000:3600000,limit=long?730:24*180;
  const target=aspect.target==='MC'?natal.mc:natal.planets.find(p=>p.name===aspect.target).longitude,at=new Date(current.utc).getTime();
- const active=ms=>Math.abs(Math.abs(((tropicalLongitude(aspect.planet,new Date(ms))-target+540)%360)-180)-aspect.angle)<=(current.input?.transitOrb??3);
+ const ayanamsaAt=ms=>current.input?.zodiac&&current.input.zodiac!=='tropical'?zodiacOffset(current.input,julianTimes(new Date(ms)).jde):0;
+ const active=ms=>Math.abs(Math.abs(((tropicalLongitude(aspect.planet,new Date(ms))-ayanamsaAt(ms)-target+540)%360)-180)-aspect.angle)<=(current.input?.transitOrb??3);
  function boundary(direction){let inside=at;for(let i=1;i<=limit;i++){const outside=at+direction*i*step;if(active(outside)){inside=outside;continue;}let a=inside,b=outside;for(let j=0;j<12;j++){const mid=(a+b)/2;if(active(mid))a=mid;else b=mid;}return {ms:a,clipped:false};}return {ms:inside,clipped:true};}
  const start=boundary(-1),end=boundary(1),offset=current.input?.offset||'+08:00',m=/^([+-])(\d{2}):(\d{2})$/.exec(offset),shift=m?(m[1]==='-'?-1:1)*(Number(m[2])*60+Number(m[3]))*60000:0;
  const format=ms=>new Date(ms+shift).toISOString().slice(0,long?10:16).replace('T',' ').replaceAll('-','.');

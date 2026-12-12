@@ -11,4 +11,21 @@
 .derived-scroll{max-width:100%;overflow:auto}.derived-scroll table{width:100%;border-collapse:collapse}.derived-scroll :is(td,th){padding:6px;white-space:nowrap;text-align:center;border:1px solid var(--line);font-size:13px}
 .mw-enabled .library-transit-form:has([name=transitOffset]){grid-template-columns:repeat(2,minmax(0,1fr))!important}
 
+@media(max-width:370px){
+ .derived-page form{grid-template-columns:minmax(0,1fr)}
+}
+.derived-page form[hidden]{display:none!important}
+.derived-result details,.wheel-params,.wheel-settings{scroll-margin-bottom:110px}
+.wheel-settings,.mw-preferences{overflow-wrap:anywhere}
+.derived-page form[hidden]{display:none}
+.wheel-settings,.wheel-params{min-width:0;margin:12px 0}
+.wheel-settings summary,.wheel-params summary{cursor:pointer;padding:12px 0;color:var(--accent)}
+.wheel-settings p,.mw-preferences p{font-size:.85rem;color:var(--muted);line-height:1.65}
+.wheel-choices,.wheel-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:6px 10px;min-width:0}
+.wheel-limits{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);max-width:25rem}
+body .wheel-settings .wheel-choices label,body .wheel-limits label,body.mw-enabled .mw-preferences .wheel-choices label,.mw-orb-grid label>span{display:flex;align-items:center;flex-direction:row;gap:5px;min-height:38px;color:var(--ink);font-size:14px}
+body .wheel-settings input[type=checkbox],body.mw-enabled .mw-preferences input[type=checkbox]{width:17px!important;height:17px!important;min-width:17px!important;min-height:17px!important;margin:0!important;accent-color:var(--accent);appearance:auto!important}
+.wheel-limits select{min-width:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}
+html body.ml-module .wheel-params .derived-scroll table{table-layout:auto;margin-bottom:12px}
+html body.ml-module .wheel-params .derived-scroll td{white-space:nowrap;color:var(--ink)}
 .derived-page form select{max-width:100%;min-width:0;min-height:44px;color:var(--ink);background:var(--panel)}

@@ -15,12 +15,17 @@ export function installWesternMobile(){
  const tabs=document.createElement('div');modeRow.prepend(tabs);context.querySelector('.mc-settings').remove();
  const extra=singleDerived.map(([id])=>id);
  const derived=document.createElement('section');derived.className='derived-page';derived.hidden=true;context.after(derived);
- let mountKey='',serial=0;
+ let mountKey='',serial=0,lastDisplay=localStorage.getItem('magiclore_wheel_v1');
  async function openDerived(){
    const kind=location.hash.slice(1),active=extra.includes(kind);
    derived.hidden=!active;document.body.classList.toggle('derived-active',active);
    const id=context.querySelector('select').value;
-   if(!active){serial++;mountKey='';return;}
+   if(!active){
+     serial++;mountKey='';
+     const current=localStorage.getItem('magiclore_wheel_v1');
+     if(current!==lastDisplay)window.magiccatAstrology.redraw();
+     lastDisplay=current;return;
+   }
    const person=id?getPerson(id):null,signature=JSON.stringify([kind,id,person?.revision]);
    if(signature===mountKey)return;
    mountKey=signature;const run=++serial;
@@ -52,15 +57,31 @@ export function installWesternMobile(){
   aside.hidden=true;aside.style.setProperty('display','none','important');
   const panel=document.createElement('div');panel.className='mw-preferences';settings.append(panel);
   const system=document.getElementById('wSystem'),systemLabel=document.createElement('label');systemLabel.textContent='分宫制';systemLabel.append(system);panel.append(systemLabel);
-  const title=document.createElement('h4');title.textContent='相位容许度';panel.append(title);const grid=document.createElement('div');grid.className='mw-orb-grid';panel.append(grid);
-  function refreshPreferences(){try{const api=window.magiccatAstrology;api.openNatal(api.getInput());if(location.hash==='#transit')document.querySelector('.library-transit-form').requestSubmit();if(location.hash==='#relocation'&&document.querySelector('.relocation-output svg'))document.querySelector('.relocation-form').requestSubmit();document.querySelector('.mw-preference-error')?.remove();}catch(error){let message=panel.querySelector('.mw-preference-error');if(!message){message=document.createElement('p');message.className='mw-preference-error';message.setAttribute('role','alert');panel.append(message);}message.textContent=error.message;}}
+  const api=window.magiccatAstrology,initial=api.getInput(),node=document.getElementById('wNode');
+  const zodiac=document.createElement('select');zodiac.id='wZodiac';
+  zodiac.append(new Option('回归黄道','tropical'),new Option('恒星黄道 · Lahiri','lahiri'),new Option('恒星黄道 · Pushya-paksha','pushya_paksha'));
+  zodiac.value=initial.zodiac;
+  for(const [title,control] of [['黄道与岁差',zodiac],['月交点',node]]){
+    const label=document.createElement('label');label.textContent=title;label.append(control);panel.append(label);
+    control.addEventListener('change',refreshPreferences);
+  }
+  const title=document.createElement('h4');title.textContent='相位类型与容许度';panel.append(title);const grid=document.createElement('div');grid.className='mw-orb-grid';panel.append(grid);
+  function refreshPreferences(){try{const api=window.magiccatAstrology;api.openNatal(api.getInput());api.saveSettings();if(location.hash==='#transit')document.querySelector('.library-transit-form').requestSubmit();if(location.hash==='#relocation'&&document.querySelector('.relocation-output svg'))document.querySelector('.relocation-form').requestSubmit();document.querySelector('.mw-preference-error')?.remove();}catch(error){let message=panel.querySelector('.mw-preference-error');if(!message){message=document.createElement('p');message.className='mw-preference-error';message.setAttribute('role','alert');panel.append(message);}message.textContent=error.message;}}
   system.addEventListener('change',e=>{e.stopImmediatePropagation();refreshPreferences();},true);
-  const saved=window.magiccatAstrology?.getInput()?.aspectOrbs||{};
-  for(const [angle,name]of [[0,'合相'],[60,'六合'],[90,'刑相'],[120,'拱相'],[180,'对冲']]){const label=document.createElement('label');label.textContent=name;const select=document.createElement('select');select.setAttribute('aria-label',name+'容许度');select.dataset.westernOrb=angle;select.dataset.defaultOrb=DEFAULT_ASPECT_ORBS[angle];for(let n=0;n<=15;n+=.5)select.append(new Option(n+'°',String(n)));select.value=String(saved[angle]??DEFAULT_ASPECT_ORBS[angle]);select.onchange=refreshPreferences;label.append(select);grid.append(label);}
-  const transitLabel=document.createElement('label');transitLabel.textContent='行运相位';const transitOrb=document.createElement('select');transitOrb.id='mwTransitOrb';transitOrb.setAttribute('aria-label','行运相位容许度');for(let n=0;n<=15;n+=.5)transitOrb.append(new Option(n+'°',String(n)));transitOrb.value=String(window.magiccatAstrology?.getInput()?.transitOrb??3);transitOrb.onchange=refreshPreferences;transitLabel.append(transitOrb);grid.append(transitLabel);
-  const reset=document.createElement('button');reset.type='button';reset.textContent='恢复默认容许度';reset.onclick=()=>{for(const select of grid.querySelectorAll('select'))select.value=select.dataset.defaultOrb||'3';refreshPreferences();};panel.append(reset);
+  const saved=initial.aspectOrbs||{};
+  for(const [angle,name]of [[0,'合相'],[60,'六合'],[90,'刑相'],[120,'拱相'],[180,'对冲']]){const label=document.createElement('label'),caption=document.createElement('span'),check=document.createElement('input');check.type='checkbox';check.dataset.westernAngle=angle;check.checked=!initial.disabledAspects.includes(angle);check.onchange=refreshPreferences;caption.append(check,name);label.append(caption);const select=document.createElement('select');select.setAttribute('aria-label',name+'容许度');select.dataset.westernOrb=angle;select.dataset.defaultOrb=DEFAULT_ASPECT_ORBS[angle];for(let n=0;n<=15;n+=.5)select.append(new Option(n+'°',String(n)));select.value=String(saved[angle]??DEFAULT_ASPECT_ORBS[angle]);select.onchange=refreshPreferences;grid.append(label);label.append(select);}
+  const transitLabel=document.createElement('label');transitLabel.textContent='行运相位';const transitOrb=document.createElement('select');transitOrb.id='mwTransitOrb';transitOrb.setAttribute('aria-label','行运相位容许度');for(let n=0;n<=15;n+=.5)transitOrb.append(new Option(n+'°',String(n)));transitOrb.value=String(initial.transitOrb??3);transitOrb.onchange=refreshPreferences;transitLabel.append(transitOrb);grid.append(transitLabel);
+  const reset=document.createElement('button');reset.type='button';reset.textContent='恢复默认容许度';reset.onclick=()=>{for(const box of grid.querySelectorAll('input'))box.checked=true;for(const select of grid.querySelectorAll('select'))select.value=select.dataset.defaultOrb||'3';refreshPreferences();};panel.append(reset);
+  const display=document.createElement('div');panel.append(display);
+  function choices(){
+    display.replaceChildren();
+    api.mountDisplay(display,()=>{lastDisplay=localStorage.getItem('magiclore_wheel_v1');api.redraw();},{points:location.hash!=='#transit',motion:true,classical:api.getInput().astrologyMode==='classical'});
+  }
+  settings.addEventListener('toggle',()=>{if(settings.open)choices();});
+  new MutationObserver(()=>{if(settings.open)choices();}).observe(document.getElementById('wClassical'),{attributes:true,attributeFilter:['aria-pressed']});
   const hosts=new Map();for(const selector of ['.mw-transit-page','.library-relocation-page']){const page=selector==='.mw-transit-page'?document.querySelector('.library-transit-form')?.closest('section'):document.querySelector(selector);if(!page)continue;const host=document.createElement('div');host.className='mw-secondary-settings';const anchor=page.querySelector('.mw-time-step,.relocation-form')||page.querySelector('form');anchor.after(host);hosts.set(selector,host);}
   const locateSettings=()=>{const isTransit=location.hash==='#transit',selector=isTransit?'.mw-transit-page':location.hash==='#relocation'?'.library-relocation-page':null,host=hosts.get(selector),viewBar=document.querySelector('.mw-transit-view'),transitView=document.getElementById('mwTransitView');
+   transitLabel.hidden=!isTransit;transitLabel.style.display=isTransit?'':'none';choices();
    if(isTransit&&host){host.append(tools,settings);if(transitView)tools.insertBefore(transitView,parameters);}else{layout.before(tools);if(transitView&&viewBar)viewBar.querySelector('label').append(transitView);if(host)host.append(parameters,settings);else{tools.append(parameters);layout.prepend(settings);}}
    for(const [id,label] of [['wModern','现代'],['wClassical','古典']])document.getElementById(id).textContent=isTransit?label:label+'占星';
   };
@@ -69,7 +90,7 @@ export function installWesternMobile(){
 
 
  }
- const adjustWheel=()=>{const svg=wheel.querySelector('svg');if(svg)svg.setAttribute('viewBox','8 8 604 604');};adjustWheel();new MutationObserver(adjustWheel).observe(wheel,{childList:true});
+ const adjustWheel=()=>{const svg=wheel.querySelector('svg');if(svg)svg.setAttribute('viewBox','-9 -9 638 638');};adjustWheel();new MutationObserver(adjustWheel).observe(wheel,{childList:true});
  function reading(){const content=document.getElementById('wInterpretation');if(content&&!content.closest('.mw-reading')){const details=document.createElement('details');details.className='mw-reading';const label=document.createElement('summary');label.textContent='命盘解析';content.before(details);details.append(label,content);}}
  reading();new MutationObserver(reading).observe(result,{childList:true});
  installSecondaryCharts();
@@ -84,7 +105,7 @@ function installSecondaryCharts(){
   const decorate=()=>{const charts=output.querySelector('.library-transit-charts');if(!charts||charts.dataset.mobile)return;charts.dataset.mobile='true';
    // Both original generators emit natal first and the requested chart second.
    if(charts.children.length===2)charts.firstElementChild.remove();
-   charts.querySelector('h2')?.remove();const svg=charts.querySelector('svg');if(svg)svg.setAttribute('viewBox','8 8 604 604');
+   charts.querySelector('h2')?.remove();const svg=charts.querySelector('svg');if(svg)svg.setAttribute('viewBox','-9 -9 638 638');
    for(const node of [...output.children]){if(node===charts)continue;if(node.tagName==='TABLE'||node.tagName==='P'||node.classList.contains('table-scroll')){node.remove();continue;}const details=fold(node,'详细解读');if(details)output.append(details);}
   };decorate();new MutationObserver(decorate).observe(output,{childList:true});
  }

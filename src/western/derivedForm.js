@@ -1,6 +1,5 @@
 import {resolveWallTime,offsetSeconds} from '../../profile-time.js';
-import {showSingle} from './derivedView.js';
-import {showPair} from './derivedView.js';
+import {showSingle,showPair} from './derivedView.js';
 import {singleDerived} from '../../chart-navigation.js';
 
 function wallFields(date,zone){
@@ -25,7 +24,7 @@ export function mountPair(host,spec,a,b,view){
   const section=document.createElement('section'),form=document.createElement('form'),out=document.createElement('section');
   section.className='derived-page';out.className='derived-result';section.append(form,out);host.append(section);
   const now=wallFields(new Date(),'UTC');
-  for(const [name,title,type] of [['date','推运目标日期（UTC）','date'],['time','目标时间（UTC）','time']]){
+  for(const [name,title,type] of [['date',spec.rate==='transit'?'行运日期（UTC）':'推运目标日期（UTC）','date'],['time','目标时间（UTC）','time']]){
     const label=document.createElement('label'),input=document.createElement('input');
     label.textContent=title;Object.assign(input,{type,name,required:true,value:view.fields?.[name]??now[name]});
     if(type==='time')input.step='1';
@@ -62,12 +61,25 @@ export function mountSingle(host,kind,person,birthInput){
     wrap.textContent=label;Object.assign(input,{name,type,value:values[name],required:true},attrs);
     wrap.append(input);form.append(wrap);
   }
-  if(isReturn)field('year','返照周年','number',{min:'1800',max:'2100'});
-  else{field('date',kind==='lunar'?'搜索起始日期（取下次月返）':'目标日期','date');field('time','当地时间','time',{step:'1'});}
-  if(usesPlace){field('place',kind==='sky'?'天象地点':'返照地','text');field('latitude','纬度（北为正）','number',{min:'-89',max:'89',step:'any'});field('longitude','经度（东为正）','number',{min:'-180',max:'180',step:'any'});}
-  field('zone',isReturn?'返照地时区':'目标时区','text',{placeholder:'Asia/Shanghai 或 +08:00'});
-  if(!isReturn)field('fold','重复时刻偏移（如适用）','text',{required:false,placeholder:'例如 -05:00'});
-  const submit=document.createElement('button');submit.textContent='计算'+heading.textContent;form.append(submit);
+  const fixed=['twelfth','thirteenth','harmonic12','harmonic13','draconic'].includes(kind);
+  const lord=['profection','firdaria'].includes(kind);
+  if(fixed||lord)desc.textContent='以当前档案的回归黄道本命盘为基准。';
+  if(['draconic','firdaria'].includes(kind)){
+    const wrap=document.createElement('label'),select=document.createElement('select');
+    select.name='nodeType';wrap.textContent='北交点基准';
+    for(const [value,name] of [['mean','平均交点'],['true','近似真交点'],['osculating','瞬时交点（近似）']])select.append(new Option(name,value));
+    select.value=values.nodeType||window.magiccatAstrology.getInput().nodeType||'mean';wrap.append(select);form.append(wrap);
+  }
+  if(!fixed){
+    if(isReturn)field('year','返照周年','number',{min:'1800',max:'2100'});
+    else{field('date',kind==='lunar'?'搜索起始日期（取下次月返）':'目标日期','date');field('time','当地时间','time',{step:'1'});}
+    if(usesPlace){field('place',kind==='sky'?'天象地点':'返照地','text');field('latitude','纬度（北为正）','number',{min:'-89',max:'89',step:'any'});field('longitude','经度（东为正）','number',{min:'-180',max:'180',step:'any'});}
+    field('zone',isReturn?'返照地时区':'目标时区','text',{placeholder:'Asia/Shanghai 或 +08:00'});
+    if(!isReturn)field('fold','重复时刻偏移（如适用）','text',{required:false,placeholder:'例如 -05:00'});
+  }
+  if(!fixed||form.elements.nodeType){
+    const submit=document.createElement('button');submit.textContent='计算'+heading.textContent;form.append(submit);
+  }else form.hidden=true;
   function save(){localStorage.setItem(key,JSON.stringify(saved));}
   function remember(){saved.fields=Object.fromEntries(new FormData(form));save();}
   function calculate(){
@@ -76,8 +88,10 @@ export function mountSingle(host,kind,person,birthInput){
       const f=saved.fields,place={place:f.place?.trim(),latitude:f.latitude,longitude:f.longitude};
       if(usesPlace&&!place.place)throw Error('请填写地点和坐标。');
       if(isReturn){if(!f.zone.trim())throw Error('请填写返照地时区。');wallFields(new Date(),f.zone.trim());}
-      showSingle(out,kind,birthInput(),{place,year:f.year,instant:isReturn?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
-      for(const [i,detail] of [...out.querySelectorAll('details')].entries())detail.open=!!saved.open?.[i];
+      const input=birthInput();
+      if(f.nodeType)input.nodeType=f.nodeType;
+      showSingle(out,kind,input,{place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
+      for(const [i,detail] of [...out.querySelectorAll('details')].entries())if(saved.open?.[i]!==undefined)detail.open=!!saved.open[i];
     }catch(e){out.textContent=e.message;}
   }
   if(usesPlace){
@@ -116,7 +130,10 @@ export function mountSingle(host,kind,person,birthInput){
       calculate();
     }catch(e){out.textContent=e.message;}};
   }
-  form.oninput=()=>{remember();out.replaceChildren();};
+  form.oninput=()=>{
+    if(kind==='firdaria')delete saved.open;
+    remember();out.replaceChildren();
+  };
   form.onsubmit=e=>{e.preventDefault();calculate();};
   out.addEventListener('toggle',e=>{if(out.isConnected&&out.contains(e.target)){saved.open=[...out.querySelectorAll('details')].map(d=>d.open);save();}},true);
   if(form.checkValidity())calculate();

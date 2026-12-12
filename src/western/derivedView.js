@@ -1,6 +1,9 @@
-import {wheel,names} from './wheel.js';
+import {nodeLabels,withPoints} from './wheelSettings.js';
+import {settingsPanel,chartOptions} from './viewOptions.js';
+import {transformChart,relationshipTransit,firdaria,profection} from './advanced.js';
+import {wheel,names,signs} from './wheel.js';
 import {shortPosition} from './chartViews.js';
-import {calculateWesternChart,chartAtInstant} from './calculateWesternChart.js';
+import {calculateWesternChart,chartAtInstant,positionsAt,westernUtc} from './calculateWesternChart.js';
 import {compareCharts} from './synastry.js';
 import {composite,davison,secondary,tertiary,solarReturn,lunarReturn,solarArc,relationshipProgression} from './derivedCharts.js';
 
@@ -26,17 +29,21 @@ function table(headers,rows){
   for(const row of rows){const tr=body.insertRow();for(const cell of row)tr.insertCell().textContent=cell;}
   return wrap;
 }
-export function renderDerived(host,kind,chart,meta,options={}){
+export function renderDerived(host,kind,source,meta,options={}){
   host.replaceChildren();
+  const points=['天象盘','日返盘','月返盘'].includes(kind);
+  const chart=chartOptions(kind,points?withPoints(source):source);
+  const inner=options.transitBase;
+  const crossTransit=inner?compareCharts(inner,chart,chart.input):null;
   host.append(element('p',meta));
-  if(kind==='日返盘')host.append(element('p','返照时刻为星历计算值。求根残差仅表示本星历内的吻合程度。'));
-  const drawing=document.createElement('div');drawing.className='derived-wheel';drawing.innerHTML=wheel(chart);
+  if(kind==='日返盘')host.append(element('p','返照时刻为星历计算值。求根残差仅表示本星历内的吻合程度。参考样本中时刻差可达约 40 秒，宫头差约 0.23°，临界位置请复核。'));
+  const drawing=document.createElement('div');drawing.className='derived-wheel';drawing.innerHTML=inner?wheel(chart,inner,{inner:'基准',outer:'行运',hits:crossTransit.hits.slice(0,24)}):wheel(chart);
   drawing.firstElementChild.setAttribute('aria-label',kind+'星盘');host.append(drawing);
   const selected=element('p','');selected.setAttribute('role','status');host.append(selected);
   const select=e=>{
     const g=e.target.closest('[data-planet-name]');if(!g)return;
-    const p=chart.planets.find(p=>p.name===g.dataset.planetName);
-    selected.textContent=names[p.name]+' · '+shortPosition(p.longitude)+' · 第 '+p.house+' 宫';
+    const p=(g.dataset.layer==='基准'?inner:chart).planets.find(p=>p.name===g.dataset.planetName);
+    selected.textContent=(inner?g.dataset.layer+' · ':'')+names[p.name]+' · '+shortPosition(p.longitude)+(p.house?' · 第 '+p.house+' 宫':'')+(p.formula?' · '+p.formula:'');
   };
   drawing.onclick=select;drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
   function detail(name,build){
@@ -44,12 +51,13 @@ export function renderDerived(host,kind,chart,meta,options={}){
     d.ontoggle=()=>{if(d.open&&d.children.length===1)d.append(build());};
   }
   const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
-  detail('行星及交点参数',()=>table(['星体','位置','落宫',...(motion?['运动']:[])],chart.planets.map(p=>[
-    names[p.name]+(p.name.endsWith('Node')?(chart.input.nodeType==='true'?'（近似真交点）':'（平均交点）'):''),
-    shortPosition(p.longitude),p.house,...(motion?[p.retrograde?'逆行':'顺行']:[])
+  detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[])],chart.planets.map(p=>[
+    names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':''),
+    ...((options.positions||inner)?[shortPosition((options.positions||inner).planets.find(q=>q.name===p.name).longitude)]:[]),
+    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.retrograde==null?'—':p.retrograde?'逆行':'顺行']:[])
   ])));
-  detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
-  const planets=chart.planets.filter(p=>!p.name.endsWith('Node'));
+  if(!chart.noHouses)detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
+  const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&!p.formula);
   detail('盘内相位矩阵',()=>table(['星体',...planets.map(p=>names[p.name])],planets.map((p,i)=>[names[p.name],...planets.map((q,j)=>{
     if(i===j)return '·';
     const a=chart.aspects.find(h=>h.a===p.name&&h.b===q.name||h.a===q.name&&h.b===p.name);
@@ -72,6 +80,11 @@ export function renderDerived(host,kind,chart,meta,options={}){
   function crossTable(cross,reference){
     return table([kind+'／'+reference,...cross.innerPlanets.map(p=>names[p.name])],cross.matrix.map((row,i)=>[names[cross.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]));
   }
+  if(inner){
+    detail('行运对关系基准盘相位矩阵',()=>crossTable(crossTransit,'基准盘'));
+    const hit=crossTransit.hits[0];
+    host.append(element('p',hit?'最紧密的跨盘相位为行运'+names[hit.planet.name]+hit.label+'基准'+names[hit.other]+'，偏差 '+hit.orb.toFixed(2)+'°。':'所选容许度内无主要跨盘相位。'));
+  }
   if(options.relationshipBase){
     detail('对关系基准盘相位矩阵',()=>{
       try{return crossTable(compareCharts(options.relationshipBase(),chart,chart.input),'关系基准盘');}
@@ -85,6 +98,7 @@ export function renderDerived(host,kind,chart,meta,options={}){
     const trigger=cross.hits.find(h=>!(h.planet.name===returnBody&&h.other===returnBody)&&!(kind==='日弧盘'&&h.planet.name===h.other));
     if(trigger)host.append(element('p',kind+names[trigger.planet.name]+trigger.label+'本命'+names[trigger.other]+'（偏差 '+trigger.orb.toFixed(2)+'°）。'));
   }
+  settingsPanel(host,kind,chart,()=>renderDerived(host,kind,source,meta,options),points);
 }
 export function showPair(host,spec,a,b,target){
   const {family,rate,label}=spec;
@@ -94,7 +108,14 @@ export function showPair(host,spec,a,b,target){
     if(family==='davison')return memo(key,()=>davison(a,b));
     return memo([family,a,b],()=>relationshipProgression(family,null,a,b));
   }
-  if(!rate&&family==='composite'){
+  if(rate==='transit'){
+    const inner=relationshipBase(),chart=memo([...key,rate,target],()=>relationshipTransit(inner,target));
+    const subject=family==='composite'?'组合':'时空';
+    renderDerived(host,label,chart,'内圈 '+subject+'基准盘 · 外圈 地心行运 '+target.toISOString()+' · 落入基准宫位 · 回归黄道／Placidus',{
+      transitBase:inner,
+      reading:(_,moon)=>'行运月亮落入'+subject+'盘第 '+moon.house+' 宫，可结合'+fields[moon.house-1]+'观察双方当前的日常节奏。'
+    });
+  }else if(!rate&&family==='composite'){
     const chart=relationshipBase();
     renderDerived(host,'组合盘',chart,'回归黄道 · 对应星体、四轴及 Placidus 宫头各取黄道近中点。');
   }else if(!rate&&family==='davison'){
@@ -119,8 +140,67 @@ export function showPair(host,spec,a,b,target){
     });
   }
 }
+const span=p=>[p.start,p.end].map(ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ')).join(' 至 ');
+function showLords(host,kind,natal,instant){
+  const say=text=>host.append(element('p',text));
+  const position=lord=>{
+    const p=natal.planets.find(p=>p.name===lord);
+    return names[lord]+' · '+shortPosition(p.longitude)+' · 本命第 '+p.house+' 宫';
+  };
+  say('目标 '+instant.toISOString()+' · 下列时间均为 UTC，含起点、不含终点。');
+  if(kind==='profection'){
+    const p=profection(natal,instant),s=p.state;
+    host.append(element('h3',p.age+' 周岁 · 第 '+p.house+' 宫 · '+signs[p.sign]));
+    say(span(p));
+    say('年主星 '+position(p.lord)+' · '+[s.p.retrograde?'逆行':'顺行',...s.dignities,s.fall?'落陷':'',s.detriment?'失势':'',s.solar].filter(Boolean).join('、'));
+    say('年度关注可从'+fields[p.house-1]+'展开。年主星在本命第 '+s.p.house+' 宫，可结合'+fields[s.p.house-1]+'观察实际安排。');
+    say('整宫年度小限 · 出生起第一宫，每周岁进一宫，采用七曜传统守护。按出生 UTC 偏移的同月日同时刻换年，平年将 2 月 29 日落在 2 月 28 日。');
+    return;
+  }
+  const result=firdaria(natal,instant),{current,sub,periods}=result;
+  host.append(element('h3',(result.day?'昼盘':'夜盘')+' · '+names[current.lord]+'主限'+(sub?'／'+names[sub.lord]+'子限':' · 交点不分子限')));
+  say('主限 '+span(current));if(sub)say('子限 '+span(sub));
+  for(const p of [current,sub].filter(Boolean)){
+    const planet=natal.planets.find(q=>q.name===p.lord);
+    say(position(p.lord)+'。'+(p===current?'长期主题':'本段侧重')+'可从'+fields[planet.house-1]+'观察。');
+  }
+  say('回归黄道 · '+natal.input.system+' · '+nodeLabels[natal.input.nodeType||'mean']);
+  say('Abu Maʿshar · 太阳几何高度 '+result.altitude.toFixed(3)+'°，地平线及以上为昼。昼太阳、夜月亮起，七曜后北交三年、南交两年。每年取 365.2422 日，七曜主限从自身起按迦勒底顺序等分七段。');
+  host.append(element('h3','第 '+(result.cycle+1)+' 轮 · 75 年时间轴'));
+  for(const p of periods){
+    const d=document.createElement('details');
+    d.append(element('summary',(current===p?'当前 · ':'')+names[p.lord]+'　'+span(p).replace(/ \d\d:\d\d:\d\d/g,'')));
+    d.append(element('p',position(p.lord)+' · '+span(p)));
+    if(p.children.length)d.append(table(['子限','起止时间（UTC）'],p.children.map(q=>[(q===sub?'当前 · ':'')+names[q.lord],span(q)])));
+    else d.append(element('p','交点主限不设子限。'));
+    d.open=current===p;host.append(d);
+  }
+}
+function showTransform(host,kind,natal){
+  const chart=memo([kind,natal.input],()=>transformChart(natal,kind));
+  const label={draconic:'龙首盘',twelfth:'古典十二分',thirteenth:'古典十三分',harmonic12:'第 12 谐波',harmonic13:'第 13 谐波'}[kind];
+  const h=kind==='harmonic12'?12:13;
+  const meta=kind==='draconic'?nodeLabels[natal.input.nodeType||'mean']+' · 本命北交点 '+shortPosition(chart.node)+' 归零，所有黄经、宫头与四轴同量平移。':
+    chart.noHouses?'H'+h+' · 黄经乘 '+h+' 后取模 360°。仅比较行星角距，不立宫或四轴。'+(h===13?'与古典十三分黄经相同。':'不同于从本星座起算的古典十二分。'):
+    '从所在星座起点加星座内度数 × '+(kind==='twelfth'?12:13)+'，按 360° 回卷。落宫参照本命宫头与四轴。'+(kind==='thirteenth'?'与 H13 黄经相同，保留本命宫位作参照。':'');
+  renderDerived(host,label,chart,'回归黄道 · '+(chart.noHouses?'':natal.input.system+' · ')+meta,{
+    natal:chart.noHouses?null:natal,
+    positions:natal,
+    reading:(sun,moon)=>{
+      if(kind==='draconic')return '太阳从本命 '+shortPosition(natal.planets[0].longitude)+' 转至 '+shortPosition(sun.longitude)+'。以交点为原点，落宫与盘内角距均保持不变，可对照本命相位矩阵。';
+      if(chart.noHouses)return '原盘中相隔 360° ÷ '+h+' 的整数倍会在本盘合相。矩阵容许度按变换后的角距计算，可用来检查重复的角距结构。';
+      return label+'月亮位于 '+shortPosition(moon.longitude)+'，对应本命第 '+moon.house+' 宫。可把'+fields[moon.house-1]+'作为观察日常需求的补充线索。';
+    }
+  });
+}
 export function showSingle(host,kind,birth,params){
   const {instant,year,place,localTime}=params;
+  if(kind==='profection'||kind==='firdaria')return showLords(host,kind,base({...birth,astrologyMode:'classical',system:kind==='profection'?'whole':birth.system}),instant);
+  if(kind==='harmonic12'||kind==='harmonic13'){
+    const natal={input:birth,planets:positionsAt(westernUtc(birth),birth)};
+    return showTransform(host,kind,natal);
+  }
+  if(['twelfth','thirteenth','draconic'].includes(kind))return showTransform(host,kind,base(birth));
   const chart=memo([kind,birth,instant,year,place],()=>{
     if(kind==='sky')return chartAtInstant(instant,{...birth,...place});
     if(kind==='secondary')return secondary(birth,instant);

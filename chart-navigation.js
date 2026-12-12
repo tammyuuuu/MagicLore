@@ -1,6 +1,9 @@
 export const singleDerived=[
   ['secondary','次限盘','推运'],['solar','日返盘','推运'],['sky','天象盘','基础'],
-  ['tertiary','三限盘','推运'],['lunar','月返盘','推运'],['solarArc','日弧盘','推运']
+  ['tertiary','三限盘','推运'],['lunar','月返盘','推运'],['solarArc','日弧盘','推运'],
+  ['firdaria','法达','时间主星'],['profection','小限','时间主星'],
+  ['twelfth','古典十二分','进阶'],['thirteenth','古典十三分','进阶'],
+  ['harmonic12','第 12 谐波','进阶'],['harmonic13','第 13 谐波','进阶'],['draconic','龙首盘','进阶']
 ];
 export const pairDerived=Object.fromEntries([
   ['composite','组合'],['davison','时空'],['marksA','马盘 A'],['marksB','马盘 B']
@@ -9,6 +12,8 @@ export const pairDerived=Object.fromEntries([
   ...[['Secondary','secondary','次限'],['Tertiary','tertiary','三限']].map(([suffix,rate,text])=>
     [family+suffix,{family,rate,label:family.startsWith('marks')?name+' '+text:name+text+'盘',category:'关系推运'}])
 ]));
+pairDerived.compositeTransit={family:'composite',rate:'transit',label:'组合行运盘',category:'关系推运'};
+pairDerived.davisonTransit={family:'davison',rate:'transit',label:'时空行运盘',category:'关系推运'};
 export const chartTypes={
   single:[['report','本命盘','基础'],['transit','行运盘','推运'],['relocation','重置盘','基础'],...singleDerived],
   pair:[['compareA','对比盘 A','对比'],['compareB','对比盘 B','对比'],...Object.entries(pairDerived)

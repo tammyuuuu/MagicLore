@@ -4,6 +4,8 @@ import {SiderealTime} from '../../node_modules/astronomy-engine/esm/astronomy.js
 import {julianTimes,tropicalLongitude,isRetrograde} from '../vedic/astronomy.js';
 import {lunarNodeLongitude} from '../vedic/nodes.js';
 import {normalizeLongitude as norm} from '../vedic/zodiac.js';
+import {lunarOrbit} from './lunarPoints.js';
+import {getAyanamsa} from '../vedic/ayanamsa.js';
 const rad = value => value*Math.PI/180;
 const deg = value => value*180/Math.PI;
 export const PLANETS=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'];
@@ -77,15 +79,45 @@ export function chartAtInstant(utc,input,armc=null){
   checkInstant(utc);
   const latitude=coordinate(input.latitude,89),longitude=coordinate(input.longitude,180);
   const {jd,jde}=julianTimes(utc),houses=calculateHouses(utc,jd,latitude,longitude,input.system,armc);
-  const activePlanets=input.astrologyMode==='classical'?PLANETS.slice(0,7):PLANETS;
-  const planets=activePlanets.map(name=>({name,longitude:tropicalLongitude(name,utc),retrograde:isRetrograde(name,utc)}));
-  const node=lunarNodeLongitude(jde,input.nodeType||'mean');
-  const nodeMotion=norm(lunarNodeLongitude(jde+.5,input.nodeType||'mean')-lunarNodeLongitude(jde-.5,input.nodeType||'mean')+180)-180;
-  planets.push({name:'NorthNode',longitude:node,retrograde:nodeMotion<0},{name:'SouthNode',longitude:norm(node+180),retrograde:nodeMotion<0});
+  const offset=zodiacOffset(input,jde);
+  if(offset){
+    houses.asc=norm(houses.asc-offset);houses.mc=norm(houses.mc-offset);
+    houses.cusps=houses.cusps.map((c,i)=>input.system==='whole'?norm(Math.floor(houses.asc/30)*30+i*30):norm(c-offset));
+  }
+  const planets=positionsAt(utc,input);
   planets.forEach(p=>p.house=houseOf(p.longitude,houses.cusps));
   const aspects=planetAspects(planets,input);
   const stamp=utc.toISOString();
   return {input:{...input,date:stamp.slice(0,10),time:stamp.slice(11,19),offset:'+00:00'},utc:stamp,jd,...houses,planets,aspects};
+}
+export function zodiacOffset(input,jde){
+  return !input?.zodiac||input.zodiac==='tropical'?0:getAyanamsa(input.zodiac,jde).value;
+}
+// The same geocentric positions serve re-located houses, overlay tables and
+// interpretations. Never share mutable house assignments between callers.
+const positionsCache=new Map();
+export function positionsAt(utc,input){
+  checkInstant(utc);
+  const key=JSON.stringify([+utc,input.zodiac||'tropical',input.nodeType||'mean',input.astrologyMode==='classical']);
+  if(!positionsCache.has(key)){
+    const positions=geocentricPositions(utc,input);
+    if(positionsCache.size>=24)positionsCache.delete(positionsCache.keys().next().value);
+    positionsCache.set(key,positions);
+  }
+  return positionsCache.get(key).map(p=>({...p}));
+}
+function geocentricPositions(utc,input){
+  const {jde}=julianTimes(utc),offset=zodiacOffset(input,jde);
+  const activePlanets=input.astrologyMode==='classical'?PLANETS.slice(0,7):PLANETS;
+  const planets=activePlanets.map(name=>{
+    const tropical=tropicalLongitude(name,utc);
+    return {name,longitude:offset?norm(tropical-offset):tropical,retrograde:isRetrograde(name,utc)};
+  });
+  const nodeAt=days=>input.nodeType==='osculating'?lunarOrbit(new Date(+utc+days*86400000)).node:lunarNodeLongitude(jde+days,input.nodeType||'mean');
+  const node=offset?norm(nodeAt(0)-offset):nodeAt(0);
+  const nodeMotion=norm(nodeAt(.5)-nodeAt(-.5)+180)-180;
+  planets.push({name:'NorthNode',longitude:node,retrograde:nodeMotion<0},{name:'SouthNode',longitude:norm(node+180),retrograde:nodeMotion<0});
+  return planets;
 }
 export function planetAspects(points,input){
   const planets=points.filter(p=>PLANETS.includes(p.name));

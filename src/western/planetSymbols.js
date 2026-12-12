@@ -1,5 +1,10 @@
 // Font-independent astronomical symbols; presentation only, 24-unit artwork.
+const north='<path d="M6 16a8 8 0 1 1 12 0"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/>';
+const lilith='<path d="M16 2a7.5 7.5 0 1 0 0 13 8 8 0 0 1 0-13Z" fill="currentColor"/><path d="M11 16v7M6 20h10"/>';
 const artwork={
+ NorthNode:north,SouthNode:'<g transform="rotate(180 12 12)">'+north+'</g>',
+ Fortune:'<circle cx="12" cy="12" r="10"/><path d="M5 5l14 14M19 5L5 19"/>',
+ MeanLilith:lilith,TrueLilith:lilith+'<circle cx="19" cy="8" r="1.8" fill="currentColor"/>',
  Sun:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
  Moon:'<path d="M16 2.5a10 10 0 1 0 0 19 10.5 10.5 0 0 1 0-19Z"/>',
  Mercury:'<path d="M6.5 1.5C6.5 7 17.5 7 17.5 1.5M12 16v7M7.5 20h9"/><circle cx="12" cy="11" r="5"/>',
@@ -13,5 +18,5 @@ const artwork={
 };
 // Fixed symbolic palette; independent of sign placement and aspect colors.
 const tones={Sun:'#a17e2b',Moon:'#8b929f',Mercury:'#777d87',Venus:'#62866c',Mars:'#af646b',Jupiter:'#5c80ae',Saturn:'#555b65',Uranus:'#568f99',Neptune:'#7876ac',Pluto:'#705b87'};
-const labels={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
-export function planetSymbol(name,point){if(!artwork[name])return '';const [x,y]=point;return `<g class="western-planet-symbol" data-planet="${name}" role="img" aria-label="${labels[name]}" transform="translate(${x-15} ${y-15}) scale(1.25)" fill="none" stroke="currentColor" style="color:${tones[name]};stroke-width:1.65" stroke-linecap="round" stroke-linejoin="round"><title>${labels[name]}</title>${artwork[name]}</g>`;}
+const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+export function planetSymbol(name,point){if(!artwork[name])return '';const [x,y]=point;return `<g class="western-planet-symbol" data-planet="${name}" role="img" aria-label="${labels[name]}" transform="translate(${x-15} ${y-15}) scale(1.25)" fill="none" stroke="currentColor" style="color:${tones[name]||'var(--ink)'};stroke-width:1.65" stroke-linecap="round" stroke-linejoin="round"><title>${labels[name]}</title>${artwork[name]}</g>`;}

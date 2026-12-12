@@ -15,7 +15,7 @@
 <label>出生时的 UTC 偏移<input id="wOffset" value="+08:00" placeholder="+08:00" pattern="[+-][0-9]{2}:[0-9]{2}" required></label>
 <label>黄道<select disabled><option>回归黄道 · Tropical</option></select></label>
 <label>宫制<select id="wSystem"><option value="placidus">Placidus · 普拉西德</option><option value="alcabitius">阿卡比 · Alcabitius</option><option value="whole">Whole Sign · 整宫制</option><option value="equal">Equal · 等宫制</option></select></label>
-<label>月交点<select id="wNode"><option value="mean">Mean Node · 平均交点</option><option value="true">True Node · 真交点（近似）</option></select></label>
+<label>月交点<select id="wNode"><option value="mean">Mean Node · 平均交点</option><option value="true">True Node · 真交点（近似）</option><option value="osculating">瞬时交点（近似）</option></select></label>
 </div>
 <div class="form-actions"><button class="primary-btn" type="submit">生成本命盘</button><span id="wError" role="alert"></span></div></form></section>
 <div id="wResult" hidden><section class="section"><div class="section-index">02 · NATAL CHART</div><h2>本命盘</h2><p id="wSummary"></p><div class="chart-layout"><div id="wWheel" class="chart-paper"></div><aside class="selection-panel"><div class="western-mode" role="group" aria-label="占星体系"><button type="button" class="quiet-btn" id="wModern" aria-pressed="true">现代占星</button><button type="button" class="quiet-btn" id="wClassical" aria-pressed="false">古典占星</button></div><p id="wModeNote" class="note"></p><div id="wAngles"></div><p class="note">四轴标出自我、关系、事业与家庭的方向。上升与下降相对，天顶与天底相对；它们的星座和度数由出生时间、地点及当前宫制计算。</p><button id="wExport" type="button" class="quiet-btn">导出排盘数据</button></aside></div></section>
