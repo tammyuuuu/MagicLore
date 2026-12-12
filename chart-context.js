@@ -1,5 +1,5 @@
 import {CHART_SYSTEMS,chartURL,chartProfileInput} from './chart-profile.js';
-import {listOrderedPeople,ensureDefaultPerson,getPerson,getSelectedPerson,selectPerson} from './person-store.js';
+import {listOrderedPeople,ensureDefaultPerson,getPerson,getSelectedPerson,selectPerson,watchPeople} from './person-store.js';
 import {PROFILE_ORDER_KEY} from './profile-order.js';
 import {homeIcon} from './home-icons.js';
 import {singleDerived} from './chart-navigation.js';
@@ -13,7 +13,7 @@ export async function installChartContext({header,nav}){
  const panel=document.createElement('section');panel.className='mc-context';panel.innerHTML='<div class="mc-person-row"><label>人物档案<select aria-label="选择人物档案"><option value="">选择档案</option></select></label><a class="mc-new">＋ 新建</a></div><div class="mc-mode-row"><span class="mc-current-mode"></span><details class="mc-settings"><summary>设置</summary><div class="mc-settings-menu"></div></details></div><p class="mc-status" role="status" hidden></p><a class="mc-edit" hidden>编辑出生资料 ›</a>';
  header.after(panel);const choice=panel.querySelector('select'),message=panel.querySelector('.mc-status'),edit=panel.querySelector('.mc-edit'),newLink=panel.querySelector('.mc-new');
  newLink.href='index.html?mlCreate='+system+'#profiles';
- let activeId=null,sequence=0,deferredNatal=null;
+ let activeId=null,activeFacts=null,sequence=0,deferredNatal=null;
  const derivedHashes=singleDerived.map(([id])=>'#'+id);
  window.addEventListener('hashchange',()=>{
    if(!deferredNatal||derivedHashes.includes(location.hash)||document.body.dataset.mcProfile!=='ready')return;
@@ -39,14 +39,20 @@ export async function installChartContext({header,nav}){
  if(system==='western'||system==='vedic'){const b=document.createElement('button');b.type='button';b.textContent='排盘参数';b.onclick=()=>{location.hash='natal';panel.querySelector('details').open=false;};menu.append(b);}
  const updateMode=()=>{const hash=location.hash.slice(1),choices=system==='western'?[...modes,...singleDerived]:modes;panel.querySelector('.mc-current-mode').textContent=(hash==='natal'?'排盘参数':choices.find(([key])=>key===hash)?.[1])||modes[0][1];};window.addEventListener('hashchange',updateMode);updateMode();
  const refresh=()=>{const selected=choice.value;choice.replaceChildren(new Option('选择档案',''));try{for(const person of listOrderedPeople())choice.append(new Option(person.name,person.id));choice.value=selected;}catch(e){message.textContent=e.message;message.hidden=false;}};refresh();
- async function apply(id){if(id!==activeId)rememberView();deferredNatal=null;const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
+ const facts=p=>JSON.stringify([p?.birth,system==='bazi'&&p?.sex,system==='western'&&p?.residence]);
+ async function apply(id,external=false){if(!external&&id!==activeId)rememberView();deferredNatal=null;const run=++sequence;activeId=id||null;message.hidden=true;edit.hidden=!id;choice.value=id||'';updateNav();document.body.dataset.mcProfile=old&&!id?'ready':'pending';
   if(!id){if(!old){message.textContent='选择一份人物档案，或新建出生资料。';message.hidden=false;}return;}
   edit.href='index.html?mlEdit='+encodeURIComponent(id)+'&mlCreate='+system+'#profiles';
-  try{selectPerson(id);const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
+  try{
+   if(!external){
+     selectPerson(id);
+     const url=new URL(location.href);url.searchParams.set('mlPerson',id);history.replaceState(null,'',url);
+   }
+   activeFacts=facts(getPerson(id));
    if(system!=='life'){for(let count=0;count<100&&!((system==='bazi'?window.magicLoreBazi:window.magiccatAstrology));count++)await new Promise(resolve=>setTimeout(resolve,50));}
    if(run!==sequence)return;
    const api=system==='bazi'?window.magicLoreBazi:window.magiccatAstrology;
-   const previous=readView(system,id);
+   const previous=external?{hash:location.hash}:readView(system,id);
    const derived=system==='western'&&!old&&(derivedHashes.includes(location.hash)?location.hash:derivedHashes.includes(previous.hash)?previous.hash:null);
    if(derived)location.hash=derived;
    const input=chartProfileInput(id,system,api?.getInput?.()||{});
@@ -62,8 +68,20 @@ export async function installChartContext({header,nav}){
   }catch(e){document.body.dataset.mcProfile='incomplete';message.textContent=e.message;message.hidden=false;}
  }
  choice.onchange=()=>{if(!choice.value){selectPerson(null);const url=new URL(location.href);url.searchParams.delete('mlPerson');history.replaceState(null,'',url);}apply(choice.value);};
- window.addEventListener('pageshow',()=>{refresh();if(activeId){const p=getPerson(activeId);if(!p||p.deletedAt)apply('');}});
- window.addEventListener('storage',event=>{if(event.key==='magiclore_people_v1'){refresh();if(activeId)apply(activeId);}else if(event.key===PROFILE_ORDER_KEY)refresh();});
+ function reconcile(){
+   refresh();
+   if(!activeId)return;
+   try{
+     const person=getPerson(activeId);
+     if(!person||person.deletedAt){
+       selectPerson(null);
+       const url=new URL(location.href);url.searchParams.delete('mlPerson');history.replaceState(null,'',url);
+       apply('',true);
+     }else if(facts(person)!==activeFacts)apply(activeId,true);
+   }catch(e){message.textContent=e.message;message.hidden=false;}
+ }
+ watchPeople(reconcile,[PROFILE_ORDER_KEY]);
+ window.addEventListener('pageshow',event=>{if(event.persisted)reconcile();});
  window.addEventListener('focus',refresh);
  let initial=new URLSearchParams(location.search).get('mlPerson');if(!initial&&!old){try{initial=getSelectedPerson()?.id;}catch{}}
  if(!old&&!initial&&(system==='western'||system==='vedic')&&!location.hash)location.hash='report';

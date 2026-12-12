@@ -1,4 +1,4 @@
-import {setRelationshipDeleted,readPeople,listPeople,getPerson,savePerson,setPersonDeleted,selectPerson,legacyRecords,personFromLegacy,hideLegacy} from './person-store.js';
+import {watchPeople,setRelationshipDeleted,readPeople,listPeople,getPerson,savePerson,setPersonDeleted,selectPerson,legacyRecords,personFromLegacy,hideLegacy} from './person-store.js';
 import {resolveWallTime} from './profile-time.js';
 import {mountPersonEditor} from './person-editor.js';
 import {orderedProfileKeys} from './profile-order.js';
@@ -8,6 +8,7 @@ const dateText=p=>p.birth.date.value?`${p.birth.date.calendar==='lunar'?'农历'
 const timeText=p=>p.birth.time||'时间未知';
 const placeText=p=>p.birth.place.name||'地点未知';
 const messages={gap:'这个当地时刻落在夏令时跳过的时段内，请核对。原始输入会保留，不会自动调整。',ambiguous:'这个当地时刻出现过两次，请核对当时的 UTC 偏移；暂不确定也可以先保存。',conflict:'时区规则与所填 UTC 偏移不一致，请核对；资料不会自动改写。','unknown-zone':'时区未知，暂不换算出生瞬间。','unknown-date':'出生日期未知，暂不换算出生瞬间。','unknown-time':'出生时间未知，不以中午或零点代替。'};
+let stopWatching;
 export function mountProfiles(main,{notify,backup,initialView='people',management=false,startNew=false,startEdit=null,onEditorSaved=null,onEditorCancel=null}){
   let view=initialView,query='',activeGroup='all',groupEditor=null;
   function backButton(){const button=main.querySelector('[data-back]');if(button)button.onclick=render;}
@@ -122,5 +123,9 @@ export function mountProfiles(main,{notify,backup,initialView='people',managemen
   }
   function edit(id=null,seed=null){mountPersonEditor(main,{id,seed,notify,onCancel:onEditorCancel||render,onSaved:p=>onEditorSaved?onEditorSaved(p):detail(p.id)});}
 
+  stopWatching?.();
+  stopWatching=watchPeople(()=>{
+    if(main.querySelector('#profileList')&&!groupEditor)drawList();
+  });
   if(startNew||startEdit)edit(startEdit);else render();
 }

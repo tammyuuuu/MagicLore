@@ -53,24 +53,44 @@ function rawSnapshot(keys,storage){return {version:1,values:Object.fromEntries(k
 function restoreRaw(snapshot,storage){if(snapshot?.version!==1||!snapshot.values)throw Error('档案恢复记录无效。');const allowed=new Set([PEOPLE_KEY,NOTES_KEY,PROFILE_GROUPS_KEY,PROFILE_ORDER_KEY,...Object.values(STORES)]);for(const [key,raw] of Object.entries(snapshot.values)){if(!allowed.has(key)||raw!==null&&typeof raw!=='string')throw Error('档案恢复记录包含无效键。');}for(const [key,raw] of Object.entries(snapshot.values))if(raw===null)storage.removeItem(key);else storage.setItem(key,raw);}
 export function initializePeople(storage=localStorage){const raw=storage.getItem(PENDING);if(raw){restoreRaw(JSON.parse(raw),storage);storage.removeItem(PENDING);}}
 export function readPeople(storage=localStorage){initializePeople(storage);const raw=storage.getItem(PEOPLE_KEY);return raw?validatePeople(JSON.parse(raw)):empty();}
-function commit(values,storage){
-  initializePeople(storage);const before=rawSnapshot(Object.keys(values),storage);
-  storage.setItem(JOURNAL,JSON.stringify(before));storage.setItem(PENDING,JSON.stringify(before));
-  try{for(const [key,value] of Object.entries(values))storage.setItem(key,value);storage.removeItem(PENDING);}
+// Ignore intermediate storage events while a different tab is committing a backup.
+export function watchPeople(onChange,extraKeys=[]){
+  const keys=new Set([PEOPLE_KEY,...extraKeys]);
+  let deferred=false;
+  function onStorage(event){
+    if(event.storageArea!==localStorage)return;
+    if(!keys.has(event.key)&&!(deferred&&event.key===PENDING))return;
+    deferred=localStorage.getItem(PENDING)!==null;
+    if(!deferred)onChange();
+  }
+  window.addEventListener('storage',onStorage);
+  return ()=>window.removeEventListener('storage',onStorage);
+}
+function commit(values,storage,recordUndo=true){
+  initializePeople(storage);
+  const changed=Object.keys(values).filter(key=>storage.getItem(key)!==values[key]);
+  if(!changed.length)return;
+  const before=rawSnapshot(changed,storage),snapshot=JSON.stringify(before);
+  storage.setItem(PENDING,snapshot);
+  try{
+    for(const key of changed)storage.setItem(key,values[key]);
+    if(recordUndo)storage.setItem(JOURNAL,snapshot);
+    storage.removeItem(PENDING);
+  }
   catch(error){try{restoreRaw(before,storage);storage.removeItem(PENDING);}catch{throw Error('保存失败，恢复记录已保留；请重新打开档案并导出备份。');}throw error;}
 }
-function saveEnvelope(data,storage){validatePeople(data);commit({[PEOPLE_KEY]:JSON.stringify(data)},storage);}
+function saveEnvelope(data,storage,recordUndo=true){validatePeople(data);commit({[PEOPLE_KEY]:JSON.stringify(data)},storage,recordUndo);}
 // Add the default once without replacing existing profiles or reviving a deleted default.
 export function ensureDefaultPerson(storage=localStorage){
   retireDefaultFemalePerson(storage);
   const data=readPeople(storage);
   const existing=data.records.find(p=>p.id==='magiclore-default-20000101'&&!p.deletedAt);
   const beijingResidence=()=>({place:{status:'known',name:'北京',locationId:null,latitude:39.9042,longitude:116.4074,source:'default'},zone:{iana:'Asia/Shanghai',fixedOffset:null,offsetChoice:null}});
-  if(existing&&(existing.sex===null||existing.residence==null||existing.name==='默认档案（男）')){if(existing.name==='默认档案（男）')existing.name='默认档案';if(existing.sex===null)existing.sex='male';if(existing.residence==null)existing.residence=beijingResidence();existing.revision=(existing.revision||1)+1;existing.updatedAt=new Date().toISOString();saveEnvelope(data,storage);return copy(existing);}
+  if(existing&&(existing.sex===null||existing.residence==null||existing.name==='默认档案（男）')){if(existing.name==='默认档案（男）')existing.name='默认档案';if(existing.sex===null)existing.sex='male';if(existing.residence==null)existing.residence=beijingResidence();existing.revision=(existing.revision||1)+1;existing.updatedAt=new Date().toISOString();saveEnvelope(data,storage,false);return copy(existing);}
   if(data.records.some(p=>p.id==='magiclore-default-20000101'))return null;
   const now=new Date().toISOString();
   const person={id:'magiclore-default-20000101',name:'默认档案',sex:'male',notes:'',residence:beijingResidence(),revision:1,createdAt:now,updatedAt:now,deletedAt:null,birth:{date:{calendar:'gregorian',value:'2000-01-01',gregorian:'2000-01-01',isLeapMonth:null,conversion:null},time:'12:00',place:{status:'known',name:'北京',locationId:null,latitude:39.9042,longitude:116.4074,source:'default'},zone:{iana:'Asia/Shanghai',fixedOffset:null,offsetChoice:null},originalInput:{date:'2000-01-01',time:'12:00',place:'北京'}}};
-  data.records.push(person);if(!data.selectedId)data.selectedId=person.id;saveEnvelope(data,storage);return copy(person);
+  data.records.push(person);if(!data.selectedId)data.selectedId=person.id;saveEnvelope(data,storage,false);return copy(person);
 }
 // Retire only the previously seeded female profile and its generated example pair.
 export function retireDefaultFemalePerson(storage=localStorage){
@@ -79,7 +99,7 @@ export function retireDefaultFemalePerson(storage=localStorage){
  if(female&&!female.deletedAt){female.deletedAt=new Date().toISOString();female.updatedAt=female.deletedAt;female.revision=(female.revision||1)+1;if(data.selectedId===female.id)data.selectedId=null;changed=true;}
  const oldPair='magiclore-default-20000101_magiclore-default-female-20000101';
  for(const item of legacyRecords(storage).rows)if(item.type==='relationship'&&item.record.id===oldPair&&!data.hiddenLegacy.includes(item.key)){data.hiddenLegacy.push(item.key);changed=true;}
- if(changed)saveEnvelope(data,storage);storage.setItem(marker,'1');
+ if(changed)saveEnvelope(data,storage,false);storage.setItem(marker,'1');
 }
 export function retireOldRelationshipCharts(storage=localStorage){
   const marker='magiclore_retired_relationship_charts_v2';if(storage.getItem(marker))return;
@@ -119,8 +139,36 @@ export function setRelationshipDeleted(id,deleted=true,storage=localStorage){
   pair.deletedAt=deleted?new Date().toISOString():null;pair.revision++;saveEnvelope(data,storage);
 }
 export function setPersonDeleted(id,deleted=true,storage=localStorage){const data=readPeople(storage),p=data.records.find(p=>p.id===id);if(!p)throw Error('人物档案不存在。');p.deletedAt=deleted?new Date().toISOString():null;p.updatedAt=new Date().toISOString();p.revision=(p.revision||1)+1;if(deleted&&data.selectedId===id)data.selectedId=null;saveEnvelope(data,storage);}
-export function selectPerson(id,storage=localStorage){const data=readPeople(storage);if(id&&!data.records.some(p=>p.id===id&&!p.deletedAt))throw Error('人物档案不存在。');data.selectedId=id;saveEnvelope(data,storage);}
-export function getSelectedPerson(storage=localStorage){const data=readPeople(storage);return copy(data.records.find(p=>p.id===data.selectedId&&!p.deletedAt)||null);}
+// selectedId in old envelopes is a migration fallback only. Never journal a tab choice.
+const selectionKey='magiclore_tab_person_v1',memorySelections=new WeakMap();
+function tabFor(storage){
+  try{if(storage===globalThis.localStorage)return globalThis.sessionStorage;}catch{}
+}
+function rememberSelection(id,storage,tab){
+  const value=id||'';
+  try{
+    if(tab){
+      if(tab.getItem(selectionKey)!==value)tab.setItem(selectionKey,value);
+      memorySelections.delete(tab);
+      return;
+    }
+  }catch{} // Storage blocked or full. Keep the selection in this document.
+  memorySelections.set(tab||storage,value);
+}
+export function selectPerson(id,storage=localStorage,tab=tabFor(storage)){
+  if(id&&!readPeople(storage).records.some(p=>p.id===id&&!p.deletedAt))throw Error('人物档案不存在。');
+  rememberSelection(id,storage,tab);
+}
+export function getSelectedPerson(storage=localStorage,tab=tabFor(storage)){
+  const data=readPeople(storage);
+  let id=memorySelections.get(tab||storage);
+  try{id??=tab?.getItem(selectionKey);}catch{}
+  if(id==null){
+    id=data.selectedId;
+    if(id)rememberSelection(id,storage,tab);
+  }
+  return copy(data.records.find(p=>p.id===id&&!p.deletedAt)||null);
+}
 export function getBirthFacts(id,storage=localStorage){
   const p=getPerson(id,storage);if(!p||p.deletedAt)throw Error('人物档案不可用。');const b=p.birth,missing=[];
   if(!b.date.gregorian)missing.push('date');if(!b.time)missing.push('time');if(b.place.status==='unknown')missing.push('place');if(b.place.latitude===null||b.place.longitude===null)missing.push('coordinates');

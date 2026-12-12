@@ -1,7 +1,7 @@
 import {loadDerived} from './derived-loader.js';
 import {CHART_SYSTEMS,chartProfileInput} from './chart-profile.js';
-import {ensureDefaultPerson,readPeople,saveRelationship,relationshipScenes as scenes} from './person-store.js';
-import {read,archiveRef} from './profile-store.js';
+import {ensureDefaultPerson,readPeople,watchPeople,saveRelationship,relationshipScenes as scenes} from './person-store.js';
+import {read,archiveRef,STORES} from './profile-store.js';
 import {homeIcon} from './home-icons.js';
 import {chartNavigation,pairDerived} from './chart-navigation.js';
 import {registerPWA} from './pwa.js';
@@ -21,10 +21,19 @@ function script(path){
 function readState(key,store){
   try{return JSON.parse(store.getItem(key));}catch{return null;}
 }
+function writeView(store,key,value){
+  try{if(store.getItem(key)!==value)store.setItem(key,value);}
+  catch{$('notice').textContent='存储空间不足，页面状态可能无法保留。';}
+}
 function remember(){
-  if(state.id)localStorage.setItem('magiclore_pair_view_v1_'+state.id,JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,analysis:state.analysis,life:state.life}));
-  sessionStorage.setItem(sceneKey,JSON.stringify(state));
-  localStorage.setItem(sceneKey,JSON.stringify(state));
+  // A/B, unsaved swaps and the active record belong to this tab alone.
+  writeView(sessionStorage,sceneKey,JSON.stringify(state));
+  if(state.id){
+    const key='magiclore_pair_view_v1_'+state.id;
+    const view=JSON.stringify({chart:state.chart,tables:state.tables,targets:state.targets,analysis:state.analysis,life:state.life});
+    writeView(sessionStorage,key,view);
+    writeView(localStorage,key,view);
+  }
 }
 function setup(){
   const data=readPeople();
@@ -35,7 +44,8 @@ function setup(){
 function displayName(id){return people.find(p=>p.id===id)?.name||'档案不可用';}
 function fresh(fields={}){return {a:'',b:'',chart:'compareA',...fields};}
 function saved(pair){
-  const view=readState('magiclore_pair_view_v1_'+pair.id,localStorage)||{};
+  const key='magiclore_pair_view_v1_'+pair.id;
+  const view=readState(key,sessionStorage)||readState(key,localStorage)||{};
   return fresh({...view,...pair,context:pair.context?{...pair.context}:undefined});
 }
 function fromLegacy(ref){
@@ -48,7 +58,7 @@ function fromLegacy(ref){
 function route(){
   const q=new URLSearchParams(location.search);
   moduleId=CHART_SYSTEMS.some(([id])=>id===q.get('module'))?q.get('module'):'western';
-  state=readState(sceneKey,sessionStorage)||readState(sceneKey,localStorage)||fresh();
+  state=readState(sceneKey,sessionStorage)||fresh();
   if(q.has('record')){
     const pair=pairs.find(p=>p.id===q.get('record'));
     if(!pair)throw Error('关系档案已删除或不存在。');
@@ -214,7 +224,30 @@ $('result').addEventListener('toggle',e=>{
 },true);
 window.addEventListener('pagehide',rememberLife);
 window.addEventListener('popstate',()=>{rememberLife();route();refresh();});
-window.addEventListener('storage',e=>{if(e.key==='magiclore_people_v1'){setup();refresh();}});
+function activeInputs(){
+  return JSON.stringify([...[state.a,state.b].map(id=>{
+    const p=people.find(row=>row.id===id);
+    return p&&[p.name,p.birth,p.sex,p.residence];
+  }),state.legacy&&historyRows.find(row=>row.ref===state.legacyRef)?.record]);
+}
+function reconcile(){
+  if(!state)return;
+  try{
+    const previous=activeInputs();
+    setup();
+    const current=pairs.find(p=>p.id===state.id);
+    // Never replace a local swap or draft with another tab's saved order.
+    if(state.id&&!current){
+      delete state.id;delete state.revision;
+      remember();
+    }
+    controls();
+    if(previous!==activeInputs())render();
+    if(current&&current.revision!==state.revision)$('notice').textContent='关系档案已在其他页面修改，请重新读取后保存。';
+  }catch(e){$('notice').textContent=e.message;}
+}
+watchPeople(reconcile,[STORES.relationship]);
+window.addEventListener('pageshow',event=>{if(event.persisted)reconcile();});
 try{ensureDefaultPerson();setup();route();refresh();document.querySelector('.ml-startup').remove();document.body.dataset.mlReady='true';}
 catch(e){document.body.dataset.mlReady='error';const message=document.querySelector('.ml-startup');message.textContent=e.message+' ';const retry=document.createElement('button');retry.textContent='重新加载';retry.onclick=()=>location.reload();message.append(retry);}
 registerPWA();

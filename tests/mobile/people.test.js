@@ -18,6 +18,55 @@ test('排盘档案选择器与档案页共享自定义排序，忽略旧键且�
  setPersonDeleted(c.id,true,s);assert.deepEqual(listOrderedPeople({},s).map(p=>p.id),[a.id,b.id]);
  s.setItem(PROFILE_ORDER_KEY,'invalid');assert.deepEqual(listOrderedPeople({},s).map(p=>p.id),listPeople({},s).map(p=>p.id));
 });
+
+test('两页独立选择与清空，重复选择和重开不写档案或覆盖编辑快照',()=>{
+ const s=memory(),left=memory(),right=memory(),p=ensureDefaultPerson(s),q=savePerson(facts(),null,s);
+ savePerson({...p,name:'新名字'},p.id,s);
+ const before=[...s.data];let writes=0;
+ const save=left.setItem;left.setItem=(k,v)=>{writes++;save(k,v);};
+ for(let i=0;i<5;i++){selectPerson(q.id,s,left);selectPerson(p.id,s,right);ensureDefaultPerson(s);}
+ assert.equal(writes,1);assert.equal(getSelectedPerson(s,left).id,q.id);
+ assert.equal(getSelectedPerson(s,right).name,'新名字');
+ selectPerson(null,s,left);assert.equal(getSelectedPerson(s,left),null);
+ assert.deepEqual([...s.data],before);
+ recoverProfiles(s);assert.equal(getSelectedPerson(s,right).name,p.name);
+ setPersonDeleted(q.id,true,s);recoverProfiles(s);assert.equal(getPerson(q.id,s).deletedAt,null);
+});
+test('旧 selectedId 仅在初次读取时生效，标签页存储受限仍能选择',()=>{
+ const s=memory(),tab=memory(),p=ensureDefaultPerson(s),q=savePerson(facts(),null,s);
+ assert.equal(getSelectedPerson(s,tab).id,p.id);
+ const data=readPeople(s);data.selectedId=q.id;s.setItem(PEOPLE_KEY,JSON.stringify(data));
+ assert.equal(getSelectedPerson(s,tab).id,p.id);assert.equal(getSelectedPerson(s,memory()).id,q.id);
+ tab.setItem=()=>{throw Error('quota');};selectPerson(q.id,s,tab);assert.equal(getSelectedPerson(s,tab).id,q.id);
+});
+test('导入再选人、重开、重复导入后仍能整笔撤销并恢复人物、关系、笔记及旧记录',async()=>{
+ const {saveRelationship}=await import('../../person-store.js');
+ const {saveNote,NOTES_KEY}=await import('../../notes-store.js');
+ const s=memory(),source=memory(),a=ensureDefaultPerson(s),b=savePerson(facts(),null,source),c=savePerson(facts(),null,source);
+ saveRelationship({a:b.id,b:c.id},source);
+ saveNote({title:'备份笔记',body:'测试',charts:[{personId:b.id,system:'life'}]},source);
+ source.setItem(STORES.personal,JSON.stringify([{iso:'2000-01-01'}]));
+ source.setItem(PROFILE_ORDER_KEY,JSON.stringify(['person:'+b.id]));
+ const keys=[PEOPLE_KEY,NOTES_KEY,STORES.personal,PROFILE_ORDER_KEY];
+ const snapshot=()=>keys.map(k=>s.getItem(k)),before=snapshot(),backup=JSON.stringify(exportProfiles(source));
+ await importProfiles(backup,s);const after=snapshot();
+ assert.equal(readPeople(s).pairs.length,1);
+ const journal=s.getItem('magiclore_people_recovery_v1');
+ selectPerson(b.id,s);ensureDefaultPerson(s);selectPerson(a.id,s);
+ await importProfiles(backup,s);
+ assert.equal(s.getItem('magiclore_people_recovery_v1'),journal);
+ recoverProfiles(s);assert.deepEqual(snapshot(),before);
+ recoverProfiles(s);assert.deepEqual(snapshot(),after);
+});
+test('快照写入失败回滚，保留上一次可恢复记录',()=>{
+ const s=memory(),a=ensureDefaultPerson(s);
+ const updated=savePerson({...a,name:'第一次'},a.id,s),write=s.setItem;
+ s.setItem=(k,v)=>{if(k==='magiclore_people_recovery_v1')throw Error('quota');write(k,v);};
+ assert.throws(()=>savePerson({...updated,name:'第二次'},a.id,s),/quota/);
+ s.setItem=write;
+ assert.equal(getPerson(a.id,s).name,'第一次');recoverProfiles(s);
+ assert.equal(getPerson(a.id,s).name,a.name);
+});
 test('新建、编辑保持稳定人物 ID，客观资料不补时间地点或排盘选项',()=>{const s=memory(),p=savePerson(facts(),null,s),updated=savePerson({...p,name:'修改名称'},p.id,s);assert.equal(updated.id,p.id);assert.equal(updated.createdAt,p.createdAt);const input=getBirthFacts(p.id,s);assert.equal(input.time,null);assert.equal(input.latitude,null);assert.equal(input.timezoneId,null);assert.ok(input.missing.includes('time'));assert.ok(!('trueSolarTime' in input));assert.equal(listPeople({},s).length,1);});
 test('人物删除可恢复，已选档案不悬空，刷新读取后资料完整',()=>{const s=memory(),p=savePerson(facts(),null,s);selectPerson(p.id,s);assert.equal(getSelectedPerson(s).id,p.id);setPersonDeleted(p.id,true,s);assert.equal(getSelectedPerson(s),null);assert.equal(listPeople({},s).length,0);assert.equal(listPeople({includeDeleted:true},s).length,1);setPersonDeleted(p.id,false,s);assert.equal(getPerson(p.id,s).birth.originalInput.date,'1995-08-12');assert.equal(listPeople({},s).length,1);});
 test('过期编辑不会覆盖另一页面较新的资料',()=>{const s=memory(),p=savePerson(facts(),null,s);savePerson({...p,notes:'较新修改'},p.id,s);assert.throws(()=>savePerson({...p,notes:'过期编辑'},p.id,s),/其他页面修改/);assert.equal(getPerson(p.id,s).notes,'较新修改');});
