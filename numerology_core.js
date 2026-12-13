@@ -10,9 +10,9 @@
     const birthdaySteps=reduceSteps(date.day);const attitudeSteps=reduceSteps(date.month+date.day);const yearSum=digits(date.year).reduce((a,b)=>a+b,0);const birthYearSteps=reduceSteps(yearSum);const month=reduced(date.month),day=reduced(date.day),year=birthYearSteps.at(-1);
     const pinnacles=[reduced(month+day),reduced(day+year),reduced(reduced(month+day)+reduced(day+year)),reduced(month+year)];
     const c1=Math.abs(month-day),c2=Math.abs(day-year);const challenges=[c1,c2,Math.abs(c1-c2),Math.abs(month-year)];
-    const frequency=birthFrequency(date);const relation=frequency[lifePath]===0?'growth':frequency[lifePath]===1?'present':'reinforced';
+    const frequency=birthFrequency(date);const count=frequency[lifePath]??null;const relation=count===null?'notApplicable':count===0?'growth':frequency[lifePath]===1?'present':'reinforced';
     const universalYear=reduced(digits(currentYear).reduce((a,b)=>a+b,0),{preserveMasters:false});const personalYearSteps=reduceSteps(date.month+date.day+universalYear,{preserveMasters:false});const firstEnd=36-lifePath;const ages=[[0,firstEnd],[firstEnd+1,firstEnd+9],[firstEnd+10,firstEnd+18],[firstEnd+19,null]];
-    return{date,lifePath:{value:lifePath,steps:lifePathSteps},birthday:{value:birthdaySteps.at(-1),steps:birthdaySteps},attitude:{value:attitudeSteps.at(-1),steps:attitudeSteps},birthYear:{value:birthYearSteps.at(-1),steps:birthYearSteps},birthFrequency:frequency,missing:Object.keys(frequency).filter(n=>frequency[n]===0).map(Number),coreRelation:{frequency:frequency[lifePath],relation},pinnacles,challenges,pinnacleAges:ages,personalYear:{year:currentYear,value:personalYearSteps.at(-1),steps:personalYearSteps}};
+    return{date,lifePath:{value:lifePath,steps:lifePathSteps},birthday:{value:birthdaySteps.at(-1),steps:birthdaySteps},attitude:{value:attitudeSteps.at(-1),steps:attitudeSteps},birthYear:{value:birthYearSteps.at(-1),steps:birthYearSteps},birthFrequency:frequency,missing:Object.keys(frequency).filter(n=>frequency[n]===0).map(Number),coreRelation:{frequency:count,relation},pinnacles,challenges,pinnacleAges:ages,personalYear:{year:currentYear,value:personalYearSteps.at(-1),steps:personalYearSteps}};
   }
   return{reduceSteps,reduced,parseBirthDate,birthFrequency,calculate};
 });

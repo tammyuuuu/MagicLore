@@ -1,6 +1,6 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261213-stageE-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const VERSION='20261213-stageF1-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
 const core=['index.html','mobile.css','typography.css','home.css','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
 // Optional data packs have their own lifecycle; rotate only release caches here.
 const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
@@ -55,7 +55,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   }catch(error){await caches.delete(CORE);await caches.delete(RUNTIME);throw error;}
 })()));
 // Updated alongside asset-manifest.json by build_pwa_manifest.py.
-const manifestHash='e2003114a157339f8eb9ac2785b1f4f6da15e08108162c351ec420c727901813';
+const manifestHash='c22c1140b5ff161cacca4dcba65aeca99591a7008cae0b3f9c30cc5f6204adda';
 async function digest(response){
   const bytes=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
@@ -75,12 +75,12 @@ async function verifiedAsset(cacheName,path,hashes,repair){
 async function minorLoaderReady(repair,clientUrl){
   const metadata=await verifiedAsset(CORE,'asset-manifest.json',[manifestHash],repair);
   if(!metadata)return false;
-  const manifest=await metadata.json(),path='western-minor-v1.js';
+  const manifest=await metadata.json();
   // A first navigation can finish before this worker takes control.
   const page=new URL(clientUrl).pathname.slice(BASE.pathname.length);
   if(!['western_web.html','relationship.html'].includes(page))return false;
-  for(const file of [path,...manifest.modules[page]]){
-    const cacheName=core.includes(file)?CORE:RUNTIME;
+  for(const file of manifest.westernOffline){
+    const cacheName=file.startsWith('assets/ephemeris/solar-')?PREFIX+'optional-solar':core.includes(file)?CORE:RUNTIME;
     if(!await verifiedAsset(cacheName,file,[manifest.files[file],manifest.gitFiles?.[file]],repair))return false;
   }
   return true;

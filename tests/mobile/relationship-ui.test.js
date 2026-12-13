@@ -35,3 +35,24 @@ test('不同生日只比较对应维度，栏目解读不重复',()=>{
 test('共同数字直接显示含义，不显示数字依据或结构免责声明',()=>{
  const {context:c,get,tabs}=setup();c.RelationshipUI.openDates('2000-01-01','2000-01-01');tabs[0].onclick();const html=get('nrRelationPanel').innerHTML;for(const title of ['1 · 开创','2 · 调和','4 · 建设'])assert.ok(html.includes(title));assert.ok(html.includes('自主决定与主动开始'));assert.ok(!html.includes('数字依据'));assert.ok(!html.includes('不能据此'));assert.ok(!get('matchView').innerHTML.includes('不能据此'));
 });
+
+test('大师数共同点保留原数与基础数，交换双方仍对称',()=>{
+ const {context:c,get,tabs}=setup();
+ function common(a,b){c.RelationshipUI.openDates(a,b);tabs[0].onclick();return get('nrRelationPanel').innerHTML.split('</article>')[0];}
+ for(const [a,b,master,base] of [
+  ['2000-01-08','2008-09-01',11,2],['1990-01-02','2000-01-01',22,4],
+  ['1993-07-04','2000-01-03',33,6]]){
+  const forward=common(a,b);
+  assert.equal(forward,common(b,a));assert.ok(forward.includes(master+' 与 '+base));
+ }
+ for(const date of ['2000-01-08','2000-01-01'])assert.ok(common(date,date).includes('共同数字'));
+});
+test('出生数字仅统计原始数位，大师数不标记为强化',()=>{
+ const {context:c}=setup();
+ for(const date of ['2000-01-08','1990-01-02','1993-07-04']){
+  const r=c.Numerology.calculate(date);
+  assert.equal(r.coreRelation.frequency,null);
+  const report=c.NumerologyContent.coreRelation(r.lifePath.value,r.coreRelation.frequency,'',r.lifePath.steps);
+  assert.ok(!JSON.stringify(report).includes('undefined'));assert.ok(!report.label.includes('强化'));
+ }
+});

@@ -26,3 +26,23 @@ export function revealTab(strip){
     else if(item.right>bounds.right)strip.scrollLeft+=item.right-bounds.right;
   });
 }
+
+// Fixed navigation and the software keyboard can both reduce the visible form area.
+export function keepQueryVisible(){
+  const viewport=window.visualViewport;
+  function reveal(){
+    const field=document.activeElement;
+    if(!field?.matches('.pair-analysis-options input'))return;
+    const height=viewport?.height??innerHeight;
+    if(height>440)return;
+    const top=viewport?.offsetTop??0;
+    const bottom=Math.min(top+height,document.querySelector('.ml-nav').getBoundingClientRect().top)-8;
+    const submit=field.closest('.pair-analysis-options').querySelector('button');
+    const end=Math.max(field.getBoundingClientRect().bottom,submit?.getBoundingClientRect().bottom??0);
+    if(end>bottom)window.scrollBy(0,Math.min(end-bottom,Math.max(0,field.getBoundingClientRect().top-top-8)));
+  }
+  const schedule=()=>requestAnimationFrame(reveal);
+  window.addEventListener('resize',schedule);
+  viewport?.addEventListener('resize',schedule);
+  document.addEventListener('focusin',schedule);
+}

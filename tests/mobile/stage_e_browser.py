@@ -103,6 +103,35 @@ class StageE(unittest.TestCase):
         self.assertIn('内圈 B',p.locator('#layers').inner_text())
         self.assertEqual(hint.count(),0)
 
+    def test_harmonic_reference_column(self):
+        p,_=self.start()
+        person=p.evaluate("""async()=>{
+          const db=await import('./person-store.js'),a=db.getPerson('magiclore-default-20000101');
+          localStorage.magiclore_wheel_v1=JSON.stringify({Chiron:true,minorAspects:true});
+          localStorage.magiclore_chart_nav_v1_western_single=JSON.stringify({visible:['harmonic12']});
+          return db.savePerson({...a,name:'H12',birth:{...a.birth,time:'12:00',
+            date:{...a.birth.date,value:'2000-01-02',gregorian:'2000-01-02'}}}).id;
+        }""")
+        p.goto(self.base+'western_web.html?mlPerson='+person)
+        p.locator('.derived-wheel [data-planet-name=Chiron]').first.wait_for(state='attached')
+        p.get_by_text('行星及交点参数',exact=True).click()
+        row=p.locator('.derived-result tr',has_text='凯龙星').first.inner_text()
+        self.assertIn('20°19′',row)
+        self.assertNotIn('接近分界',row)
+
+    def test_short_query_viewport(self):
+        p,seed=self.start()
+        p.evaluate("localStorage.magiclore_chart_nav_v1_bazi_pair=JSON.stringify({visible:['luck']})")
+        p.set_viewport_size({'width':320,'height':740})
+        p.goto(self.base+'relationship.html?module=bazi&record='+seed['record'])
+        p.wait_for_selector('.pair-evidence table')
+        p.locator('.pair-analysis-options input[type=text]').focus()
+        p.set_viewport_size({'width':320,'height':350})
+        p.wait_for_function("""()=>document.querySelector('.pair-analysis-options button').getBoundingClientRect().bottom
+           <=document.querySelector('.ml-nav').getBoundingClientRect().top""")
+        p.get_by_role('button',name='查询',exact=True).click()
+        p.wait_for_selector('.pair-evidence table')
+
     def test_geometry_notes(self):
         p, seed = self.start(historical=True)
         p.evaluate("""() => {

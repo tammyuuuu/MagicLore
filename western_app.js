@@ -52,7 +52,7 @@ function loaderReady(repair){
     worker.postMessage({type:'MINOR_OFFLINE_CHECK',repair},[channel.port2]);
   });
 }
-function extendLayers(host,layers,settings,render,personalTransit=false){
+function extendLayers(host,layers,settings,render,personalTransit=false,overlayIndices){
   const names=Object.keys(minorNames).filter(name=>settings[name]===true);
   if(!names.length||document.body.dataset.pairWesternMode==='classical'||layers[0].input.astrologyMode==='classical')return;
   const status=document.createElement('p');status.setAttribute('role','status');host.append(status);
@@ -63,7 +63,7 @@ function extendLayers(host,layers,settings,render,personalTransit=false){
       const settled=await Promise.allSettled(layers.map((chart,i)=>chart?api.extendChart(chart,names,settings.minorAspects===true,undefined,personalTransit&&i===0):null));
       const failed=settled.filter(item=>item.status==='rejected');
       const result=settled.map((item,i)=>item.status==='fulfilled'?item.value:layers[i]);
-      api.markOverlayBoundaries(result,personalTransit);
+      api.markOverlayBoundaries(overlayIndices?overlayIndices.map(index=>result[index]):result,personalTransit);
       if(status.parentNode===host&&host.isConnected){
         const opened=[...host.querySelectorAll('details')].map(d=>d.open);
         render(result);
@@ -86,7 +86,7 @@ function extendLayers(host,layers,settings,render,personalTransit=false){
 function offlineControl(host){
   const details=document.createElement('section'),summary=document.createElement('button'),body=document.createElement('div'),button=document.createElement('button'),status=document.createElement('span');
   summary.textContent='特殊天体星历与离线下载';button.type='button';button.textContent='下载完整离线星历';
-  const note=document.createElement('p');note.textContent='NASA/JPL Horizons · 1800–2100 · 地心视黄经 · 四日采样，十二点插值。历史轨道差异可能影响临界判定。31 个年代包，共约 263 KiB（gzip）。';
+  const note=document.createElement('p');note.textContent='NASA/JPL Horizons · 1800–2100 · 地心视黄经 · 四日采样，十二点插值。历史轨道差异可能影响临界判定。完整下载含个人与关系西占排盘资源及太阳表。其他体系按访问情况缓存。31 个年代包，共约 263 KiB（gzip）。';
   summary.type='button';body.hidden=true;summary.setAttribute('aria-expanded','false');
 
   status.setAttribute('role','status');body.append(note,button,status);details.append(summary,body);host.append(details);

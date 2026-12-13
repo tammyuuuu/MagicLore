@@ -138,7 +138,7 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
     if(options.relationshipBase&&Object.keys(minorNames).some(k=>preferences[k])){
       try{reference=options.relationshipBase();}catch{}
     }
-    extendLayers(host,[configured,inner,positions,natal,reference],preferences,result=>renderDerived(host,kind,source,meta,options,result));
+    extendLayers(host,[configured,inner,positions,natal,reference],preferences,result=>renderDerived(host,kind,source,meta,options,result),false,[0,1,3,4]);
   }
 }
 export function showPair(host,spec,a,b,target,onTables){

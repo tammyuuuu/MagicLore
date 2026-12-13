@@ -77,6 +77,40 @@ class Regression(unittest.TestCase):
         self.status=self.toggle.locator('..').locator('[role=status]')
         p.get_by_role('button',name='下载完整离线星历').first.click()
 
+    def test_complete_western_dependencies(self):
+        p=self.start()
+        self.panel(p)
+        self.status.get_by_text('完整离线可用',exact=False).wait_for(timeout=60000)
+        for name in ['relationship-western.js','vendor/astronomy-engine.min.js','western-derived.js','relationship.web.js']:
+            with self.subTest(name=name):
+                p.evaluate("""async file=>{
+                  const c=await caches.open((await caches.keys()).find(k=>k.endsWith('-visited')));
+                  const url=new URL(file,location.href);
+                  if(file.endsWith('.web.js'))await c.put(url,new Response('bad'));
+                  else await c.delete(url);
+                }""",name)
+                self.toggle.click()
+                self.toggle.click()
+                self.status.get_by_text('未离线保存',exact=False).wait_for()
+                p.get_by_role('button',name='检查或继续下载').first.click()
+                self.status.get_by_text('完整离线可用',exact=False).wait_for(timeout=60000)
+
+        record=p.evaluate("""async()=>{const db=await import('./person-store.js');
+          const a=db.getPerson('magiclore-default-20000101'),b=db.savePerson({...a,name:'离线对照乙'});
+          return db.saveRelationship({a:a.id,b:b.id}).id}""")
+        if not self.webkit:
+            cdp=p.context.new_cdp_session(p)
+            cdp.send('Network.enable')
+            cdp.send('Network.setCacheDisabled',{'cacheDisabled':True})
+        p.context.set_offline(True)
+        p.goto(self.url)
+        p.locator('#wWheel [data-planet-name=Vesta]').first.wait_for(state='attached')
+        p.goto(self.base+'relationship.html?record='+record)
+        p.locator('.pair-wheel svg').wait_for()
+        p.get_by_role('button',name='盘面与相位设置').click()
+        p.locator('input[data-display=Vesta]').first.check()
+        p.wait_for_function("document.querySelectorAll('.pair-wheel [data-planet-name=Vesta]').length===2")
+
     def test_loader_quota(self):
         p=self.start(quota=True)
         self.panel(p)
