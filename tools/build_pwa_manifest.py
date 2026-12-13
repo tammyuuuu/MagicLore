@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,re
 root=Path(__file__).resolve().parents[1]
-files={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in [*root.glob('*.html'),*root.glob('*.js'),*root.glob('*.css'),*root.glob('assets/home/*.webp'),*root.glob('icons/*'),*root.glob('vendor/*.js')] if p.is_file() and p.name!='sw.js'}
+files={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in [*root.glob('*.html'),*root.glob('*.js'),*root.glob('*.css'),*root.glob('assets/home/**/*.webp'),*root.glob('icons/*'),*root.glob('vendor/*.js')] if p.is_file() and p.name!='sw.js'}
 files['src/western/aspectOrbs.js']=hashlib.sha256((root/'src/western/aspectOrbs.js').read_bytes()).hexdigest()
 files['manifest.webmanifest']=hashlib.sha256((root/'manifest.webmanifest').read_bytes()).hexdigest()
 modules={}

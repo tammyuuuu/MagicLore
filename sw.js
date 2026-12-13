@@ -1,7 +1,7 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261213-stageF1-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
-const core=['index.html','mobile.css','typography.css','home.css','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
+const VERSION='20261213-G0-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const core=['index.html','mobile.css','typography.css','home.css','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/icon-1024.webp','icons/apple-touch-icon.png','offline.html'];
 // Optional data packs have their own lifecycle; rotate only release caches here.
 const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
@@ -35,7 +35,9 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
     }
     await cache.put(request,response);
   }
-  await Promise.all(core.map(path=>stage(path,shell)));
+  const homeImages=Object.keys(manifest.files).filter(path=>path.startsWith("assets/home/brand/"));
+  const shellFiles=new Set([...core,...homeImages]);
+  await Promise.all([...shellFiles].map(path=>stage(path,shell)));
   // All used modules must stage successfully. Failure leaves the old worker active.
   let previous;
   try{
@@ -50,12 +52,12 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
       if(manifest.files[path])paths.add(path);
       for(const dependency of manifest.modules[path]||[])paths.add(dependency);
     }
-    await Promise.all([...paths].filter(path=>!core.includes(path)).map(path=>stage(path,next)));
+    await Promise.all([...paths].filter(path=>!shellFiles.has(path)).map(path=>stage(path,next)));
   }
   }catch(error){await caches.delete(CORE);await caches.delete(RUNTIME);throw error;}
 })()));
 // Updated alongside asset-manifest.json by build_pwa_manifest.py.
-const manifestHash='c22c1140b5ff161cacca4dcba65aeca99591a7008cae0b3f9c30cc5f6204adda';
+const manifestHash='68767ea5c9a05669b6f4ef427d2de98a33b5c56e38c2202dc822bb2cb7fd21f8';
 async function digest(response){
   const bytes=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
