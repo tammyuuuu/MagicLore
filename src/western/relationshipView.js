@@ -1,3 +1,5 @@
+import {extendLayers} from './minorBridge.js';
+import {displayOptions} from './wheelSettings.js';
 import {relationshipTables} from './relationshipTables.js';
 import {settingsPanel,chartOptions} from './viewOptions.js';
 import {withPoints} from './wheelSettings.js';
@@ -22,10 +24,11 @@ function table(headers,rows){
 }
 const meanings={Sun:'自我表达',Moon:'情绪需要',Mercury:'沟通方式',Venus:'亲近感',Mars:'行动节奏',Jupiter:'成长期待',Saturn:'承诺与责任',Uranus:'自主空间',Neptune:'理想与期待',Pluto:'权力与边界'};
 const tone={0:'这两个主题容易集中在同一件事上。',60:'可以通过主动合作建立连接。',90:'节奏容易产生摩擦，适合先说清各自需要。',120:'双方较容易顺着对方的节奏回应。',180:'双方可能从不同立场回应同一件事，适合轮流表达。'};
-export function renderComparison(host,inputs,innerId,onTables){
+export function renderComparison(host,inputs,innerId,onTables,enriched=null){
   const outerId=innerId==='A'?'B':'A';
   const left=chartOptions('compare',base(inputs[innerId])),right=chartOptions('compare',base(inputs[outerId]));
-  const inner=withPoints(left,right),outer=withPoints(right,left);
+  const [leftLayer,rightLayer]=enriched||[left,right];
+  const inner=withPoints(leftLayer,rightLayer),outer=withPoints(rightLayer,leftLayer);
   const data=compareCharts(inner,outer,inner.input);
   const placements=(chart,other)=>chart.planets.map(p=>({...p,overlayHouse:houseOf(p.longitude,other.cusps)}));
   const inside=placements(inner,outer),outside=placements(outer,inner);
@@ -61,7 +64,7 @@ export function renderComparison(host,inputs,innerId,onTables){
     matrix.lastElementChild.innerHTML=matrix.buildTable();
   }};
   const reading=host.querySelector('.pair-reading');
-  for(const hit of data.hits.slice(0,3)){
+  for(const hit of data.hits.filter(h=>meanings[h.planet.name]&&meanings[h.other]).slice(0,3)){
     const p=document.createElement('p');
     p.textContent=outerId+' 的'+names[hit.planet.name]+hit.label+innerId+' 的'+names[hit.other]+'（偏差 '+hit.orb.toFixed(2)+'°）。'+outerId+' 的'+meanings[hit.planet.name]+'与 '+innerId+' 的'+meanings[hit.other]+'相连。'+tone[hit.angle];
     reading.append(p);
@@ -86,5 +89,6 @@ export function renderComparison(host,inputs,innerId,onTables){
     {label:innerId+' · 本命（内圈）',chart:inner},
     {label:outerId+' · 本命（外圈）',chart:outer}
   ],settings,redraw);
+  if(!enriched)extendLayers(host,[left,right],displayOptions(),layers=>renderComparison(host,inputs,innerId,onTables,layers));
   if(!data.hits.length)reading.append('当前容许度内没有主要跨盘相位。');
 }

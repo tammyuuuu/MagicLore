@@ -5,7 +5,7 @@ const labels={0:'合相',60:'六合',90:'刑相',120:'拱相',180:'对冲'};
 
 export function compareCharts(inner,outer,options={}){
   const limits=aspectOrbs(options);
-  const placements=(chart,host)=>chart.planets.filter(p=>PLANETS.includes(p.name)).map(p=>({
+  const placements=(chart,host)=>chart.planets.filter(p=>PLANETS.includes(p.name)||p.minorAspects===true).map(p=>({
     ...p, overlayHouse:houseOf(p.longitude,host.cusps)
   }));
   const innerPlanets=placements(inner,outer),outerPlanets=placements(outer,inner);

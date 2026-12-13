@@ -120,7 +120,7 @@ function geocentricPositions(utc,input){
   return planets;
 }
 export function planetAspects(points,input){
-  const planets=points.filter(p=>PLANETS.includes(p.name));
+  const planets=points.filter(p=>PLANETS.includes(p.name)||p.minorAspects===true);
   const limits=aspectOrbs(input),definitions=[[0,'合相',limits[0]],[60,'六合',limits[60]],[90,'刑相',limits[90]],[120,'拱相',limits[120]],[180,'对冲',limits[180]]];
   const aspects=[];
   planets.forEach((a,i)=>planets.slice(i+1).forEach(b=>{

@@ -73,6 +73,7 @@ for(const format of ['esm','iife'])await build({entryPoints:['src/profile-calend
 for(const entry of ['app','module-mobile','relationship'])await build({entryPoints:[`${entry}.js`],outfile:`${entry}.web.js`,bundle:true,format:'esm',platform:'browser',target:'safari15.4',minify:true,legalComments:'eof',external:['./civil-offset.js','./profile-calendar.js']});
 
 for(const [entry,outfile,globalName] of [
+  ['western/minorEngine','western-minor-v1.js','MagicLoreMinor'],
   ['western/relationshipView','relationship-western.js','MagicLoreSynastry'],
   ['western/derivedForm','western-derived.js','MagicLoreDerived'],
   ['relationships/bazi','relationship-bazi.js','MagicLorePairBazi'],

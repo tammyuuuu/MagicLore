@@ -7,11 +7,12 @@ export const names=labels;
 const glyphs={Sun:'☉',Moon:'☽',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'♅',Neptune:'♆',Pluto:'♇'};
 export const signs=['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'];
 const zodiac=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
-const modernPlanets=new Set(['Uranus','Neptune','Pluto']);
+import {minorNames} from './minorBridge.js';
+const modernPlanets=new Set([...Object.keys(minorNames),'Uranus','Neptune','Pluto']);
 export function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
   const show=displayOptions(),annotated=show.degrees||show.retro;
   const visible=name=>(!classical||!modernPlanets.has(name))&&(show[name]??!!glyphs[name]);
-  const extra=['NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
+  const extra=[...Object.keys(minorNames),'NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
   const rulers=['♂','♀','☿','☽','☉','☿','♀','♂','♃','♄','♄','♃'];
   const size=638,center=310,aspectRadius=165;
   const point=(longitude,r)=>{const a=(180+(longitude-c.asc))*Math.PI/180;return [center+r*Math.cos(a),center-r*Math.sin(a)];};
@@ -26,7 +27,7 @@ export function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) 
   const byName=Object.fromEntries(c.planets.map(p=>[p.name,p]));
   const aspectColors={0:'#b69b6a',60:'#829b87',90:'#bf8588',120:'#829fc0',150:'#9b92aa',180:'#b8738b'};
   if(natalOverlay){
-   const hits=comparison ? comparison.hits : c.planets.filter(p=>glyphs[p.name]).flatMap(p=>planetDetails(c,p.name,{natal:natalOverlay}).aspects.filter(a=>a.other!=='MC').map(a=>({...a,planet:p}))).sort((a,b)=>a.orb-b.orb).slice(0,24);
+   const hits=comparison ? comparison.hits : c.planets.filter(p=>glyphs[p.name]||p.minorAspects).flatMap(p=>planetDetails(c,p.name,{natal:natalOverlay}).aspects.filter(a=>a.other!=='MC').map(a=>({...a,planet:p}))).sort((a,b)=>a.orb-b.orb).slice(0,24);
    for(const a of hits){if(!show.lines||!visible(a.planet.name)||!visible(a.other))continue;const n=natalOverlay.planets.find(p=>p.name===a.other);svg+=line(point(a.planet.longitude,aspectRadius),point(n.longitude,aspectRadius),`class="western-aspect western-cross-aspect" data-angle="${a.angle}" stroke="${aspectColors[a.angle]}" stroke-width="1.7" opacity=".55"`);}
    svg+='<circle cx="310" cy="310" r="200" fill="none" stroke="var(--line)" stroke-width=".7"/>';
   }else c.aspects.forEach(a=>{if(!show.lines||!visible(a.a)||!visible(a.b))return;const major=[0,60,90,120,180].includes(a.angle);svg+=line(point(byName[a.a].longitude,aspectRadius),point(byName[a.b].longitude,aspectRadius),`class="western-aspect" data-angle="${a.angle}" stroke="${aspectColors[a.angle]||'#9b92aa'}" stroke-width="${major?1.7:1.2}" opacity="${major?.66:.32}"`);});

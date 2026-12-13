@@ -18,7 +18,7 @@ let pairTables;
 for(const [mode,label] of [['modern','现代'],['classical','古典']]){
   const button=document.createElement('button');
   button.type='button';button.textContent=label;modeGroup.append(button);modeButtons.set(mode,button);
-  button.onclick=()=>{state.westernMode=mode;remember();syncTools();};
+  button.onclick=()=>{state.westernMode=mode;remember();syncTools();render();};
 }
 const settingsButton=iconControl(document.createElement('button'),'settings','盘面与相位设置');
 settingsButton.type='button';tableButton.type='button';tableButton.className='ws-table-button';
@@ -32,6 +32,7 @@ function syncTools(tables=pairTables){
     return;
   }
   const mode=state.westernMode==='classical'?'classical':'modern';
+  document.body.dataset.pairWesternMode=mode;
   for(const [id,button] of modeButtons)button.setAttribute('aria-pressed',String(id===mode));
   tableButton.textContent=mode==='modern'?'相位矩阵':'行星状态表';
   tables.redraw(mode==='classical');
@@ -210,6 +211,7 @@ async function render(){
   if(moduleId==='life')$('chartNav').hidden=true;
   document.body.classList.toggle('nm-enabled',moduleId==='life');
   document.body.dataset.pairSystem=moduleId;
+  document.body.dataset.pairWesternMode=state.westernMode||'modern';
   syncTools(null);
   try{
     const legacy=state.legacy&&read('relationship').find(r=>archiveRef(r)===state.legacyRef);

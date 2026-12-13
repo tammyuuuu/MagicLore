@@ -21,7 +21,7 @@ export function composite(a,b){
     const longitude=mid(p.longitude,b.planets.find(q=>q.name===p.name).longitude,p.name);
     return {name:p.name,longitude,house:houseOf(longitude,cusps),retrograde:null};
   });
-  return {input:{system:a.input.system||'placidus',aspectOrbs:a.input.aspectOrbs},asc:mid(a.asc,b.asc,'ASC'),mc:mid(a.mc,b.mc,'MC'),cusps,planets,aspects:planetAspects(planets,a.input)};
+  return {minorEpochs:[a.utc,b.utc].sort(),input:{system:a.input.system||'placidus',aspectOrbs:a.input.aspectOrbs},asc:mid(a.asc,b.asc,'ASC'),mc:mid(a.mc,b.mc,'MC'),cusps,planets,aspects:planetAspects(planets,a.input)};
 }
 export function sphereMidpoint(a,b){
   const rad=Math.PI/180;

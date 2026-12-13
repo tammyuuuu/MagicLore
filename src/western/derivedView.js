@@ -1,3 +1,5 @@
+import {extendLayers,minorNames} from './minorBridge.js';
+import {displayOptions} from './wheelSettings.js';
 import {relationshipTables} from './relationshipTables.js';
 import {nodeLabels,withPoints} from './wheelSettings.js';
 import {settingsPanel,chartOptions} from './viewOptions.js';
@@ -30,12 +32,17 @@ function table(headers,rows){
   for(const row of rows){const tr=body.insertRow();for(const cell of row)tr.insertCell().textContent=cell;}
   return wrap;
 }
-export function renderDerived(host,kind,source,meta,options={}){
+export function renderDerived(host,kind,source,meta,options={},layers=null){
   host.replaceChildren();
   const points=['天象盘','日返盘','月返盘'].includes(kind);
   const configured=chartOptions(kind,source);
-  const chart=points?withPoints(configured):configured;
-  const inner=options.transitBase;
+  const layer=layers?.[0]||configured;
+  const chart=points?withPoints(layer):layer;
+  const inner=layers?.[1]||options.transitBase;
+  const positions=layers?.[2]||options.positions;
+  const natal=layers?.[3]||options.natal;
+  const warnings=new Set([chart,inner,layers?.[4]].flatMap(c=>c?.minorWarnings||[]));
+  if(warnings.size)host.append(element('p',[...warnings].join(' · ')));
   const crossTransit=inner?compareCharts(inner,chart,chart.input):null;
   if(options.caption)host.append(element('p',options.caption));
   const convention=document.createElement('details');
@@ -64,11 +71,11 @@ export function renderDerived(host,kind,source,meta,options={}){
   const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
   detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[])],chart.planets.map(p=>[
     names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':''),
-    ...((options.positions||inner)?[shortPosition((options.positions||inner).planets.find(q=>q.name===p.name).longitude)]:[]),
+    ...((options.positions||inner)?[((positions||inner).planets.find(q=>q.name===p.name)?shortPosition((positions||inner).planets.find(q=>q.name===p.name).longitude):'—')]:[]),
     shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[])
   ])));
   if(!chart.noHouses)detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
-  const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&!p.formula);
+  const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&(!p.formula||p.minorAspects));
   detail('盘内相位矩阵',()=>table(['星体',...planets.map(p=>names[p.name])],planets.map((p,i)=>[names[p.name],...planets.map((q,j)=>{
     if(i===j)return '·';
     const a=chart.aspects.find(h=>h.a===p.name&&h.b===q.name||h.a===q.name&&h.b===p.name);
@@ -98,12 +105,12 @@ export function renderDerived(host,kind,source,meta,options={}){
   }
   if(options.relationshipBase){
     detail('对关系基准盘相位矩阵',()=>{
-      try{return crossTable(compareCharts(options.relationshipBase(),chart,chart.input),'关系基准盘');}
+      try{return crossTable(compareCharts(layers?.[4]||options.relationshipBase(),chart,chart.input),'关系基准盘');}
       catch(error){return element('p','基准盘无法生成。'+error.message);}
     },true);
   }
-  if(options.natal){
-    const cross=compareCharts(options.natal,chart,chart.input);
+  if(natal){
+    const cross=compareCharts(natal,chart,chart.input);
     detail('对本命相位矩阵',()=>crossTable(cross,'本命'));
     const returnBody=kind==='日返盘'?'Sun':kind==='月返盘'?'Moon':null;
     const trigger=cross.hits.find(h=>!(h.planet.name===returnBody&&h.other===returnBody)&&!(kind==='日弧盘'&&h.planet.name===h.other));
@@ -120,6 +127,14 @@ export function renderDerived(host,kind,source,meta,options={}){
     groups.push({label:kind,chart,geometric:!chart.utc||Boolean(inner||options.relationshipBase)});
     return groups;
   },settings,redraw);
+  if(!layers){
+    let reference;
+    const preferences=displayOptions();
+    if(options.relationshipBase&&Object.keys(minorNames).some(k=>preferences[k])){
+      try{reference=options.relationshipBase();}catch{}
+    }
+    extendLayers(host,[configured,inner,positions,natal,reference],preferences,result=>renderDerived(host,kind,source,meta,options,result));
+  }
 }
 export function showPair(host,spec,a,b,target,onTables){
   const {family,rate,label}=spec;

@@ -21,7 +21,7 @@ export function settingsPanel(host,id,chart,refresh,points){
     const next=host.querySelector('.wheel-settings');
     if(next)requestAnimationFrame(()=>{if(next.isConnected)window.scrollBy(0,next.getBoundingClientRect().top-y);});
   };
-  mountDisplay(panel,rerender,{points,motion:chart.planets.some(p=>p.retrograde!=null),classical:chart.input.astrologyMode==='classical',noHouses:chart.noHouses});
+  mountDisplay(panel,rerender,{points,motion:chart.planets.some(p=>p.retrograde!=null),classical:chart.input.astrologyMode==='classical'||document.body.dataset.pairWesternMode==='classical',noHouses:chart.noHouses});
   const settings={aspectOrbs:chart.input.aspectOrbs,disabledAspects:chart.input.disabledAspects};
   aspectControls(panel,settings,()=>{localStorage.setItem(key+id,JSON.stringify(settings));rerender();});
   return panel;

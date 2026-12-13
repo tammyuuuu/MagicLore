@@ -57,7 +57,7 @@ export function transformChart(chart,kind){
     const longitude=transform(p.longitude);
     return {name:p.name,longitude,house:harmonic?null:dragon?p.house:houseOf(longitude,cusps),retrograde:null};
   });
-  return {input:chart.input,asc:harmonic?0:axis(chart.asc),mc:harmonic?null:axis(chart.mc),cusps,planets,
+  return {minorKind:kind,minorTransform:transform,minorFactor:dragon?1:n,input:chart.input,asc:harmonic?0:axis(chart.asc),mc:harmonic?null:axis(chart.mc),cusps,planets,
     aspects:planetAspects(planets,chart.input),node,noHouses:harmonic};
 }
 

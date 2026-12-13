@@ -1,0 +1,35 @@
+{
+  "provider": "NASA/JPL Solar System Dynamics, Horizons",
+  "retrieved": "2026-12-12 Pasadena",
+  "apiVersion": "1.2",
+  "url": "https://ssd.jpl.nasa.gov/api/horizons.api",
+  "parameters": {
+    "COMMAND": "<number>;",
+    "EPHEM_TYPE": "OBSERVER",
+    "CENTER": "500@399",
+    "QUANTITIES": "31",
+    "TIME_TYPE": "UT",
+    "START_TIME": "1799-12-01",
+    "STOP_TIME": "2101-02-01",
+    "STEP_SIZE": "2d",
+    "CAL_FORMAT": "JD",
+    "CSV_FORMAT": "YES",
+    "EXTRA_PREC": "YES",
+    "OBJ_DATA": "YES"
+  },
+  "data": "IAU76/80 geocentric apparent ecliptic of date, Earth DE441. Even indices sampled every 4d, odd indices reserved for validation. Quantized and delta encoded by MagicLore.",
+  "solutions": {
+    "2060 Chiron": 171,
+    "1 Ceres": 48,
+    "2 Pallas": 74,
+    "3 Juno": 144,
+    "4 Vesta": 36
+  },
+  "sha256": {
+    "j2060.json": "654ebc85591aaa85fc39bedc1f05687c9f7d8f6304bcddcf2ec76e9959545b5d",
+    "j1.json": "42cb5367745579499407f1fb38820e29cdc269af6d4557aef4f52695f847c53a",
+    "j2.json": "ad9066006c3e482f5fbe632f68a073e7e47416e632f8381b49a43c0b16a49648",
+    "j3.json": "5dd76a1d0dd7520529faba542efc5e771d5507c48f6d751fcdc664d0bb18d92c",
+    "j4.json": "a3da2ba775daf9db0f588164eafb9c9deaed0ee56b943131ba96653a7231b714"
+  }
+}

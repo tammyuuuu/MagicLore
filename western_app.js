@@ -4,6 +4,82 @@
 const __factories=Object.create(null),__cache=Object.create(null);
 function __define(id,factory){__factories[id]=factory;}
 function __require(id){if(__cache[id])return __cache[id];const exports={};__cache[id]=exports;if(!__factories[id])throw new Error('Missing bundled module: '+id);__factories[id](exports,__require);return exports;}
+__define("src/western/minorBridge.js",function(exports,__require){
+const minorNames={Chiron:'凯龙星',Ceres:'谷神星',Pallas:'智神星',Juno:'婚神星',Vesta:'灶神星'};
+
+function engine(){
+  if(globalThis.MagicLoreMinor)return Promise.resolve(globalThis.MagicLoreMinor);
+  return globalThis.magicLoreMinorLoading??=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='western-minor-v1.js';
+    script.onload=()=>{script.remove();resolve(globalThis.MagicLoreMinor);};
+    script.onerror=()=>{script.remove();globalThis.magicLoreMinorLoading=null;reject(Error('星历模块读取失败'));};
+    document.head.append(script);
+  });
+}
+function extendLayers(host,layers,settings,render){
+  const names=Object.keys(minorNames).filter(name=>settings[name]===true);
+  if(!names.length||document.body.dataset.pairWesternMode==='classical'||layers[0].input.astrologyMode==='classical')return;
+  const status=document.createElement('p');status.setAttribute('role','status');host.append(status);
+  async function run(){
+    status.textContent='正在加载特殊天体…';
+    try{
+      const api=await engine();
+      const settled=await Promise.allSettled(layers.map(chart=>chart?api.extendChart(chart,names,settings.minorAspects===true):null));
+      const failed=settled.filter(item=>item.status==='rejected');
+      const result=settled.map((item,i)=>item.status==='fulfilled'?item.value:layers[i]);
+      api.markOverlayBoundaries(result);
+      if(status.parentNode===host&&host.isConnected){
+        const opened=[...host.querySelectorAll('details')].map(d=>d.open);
+        render(result);
+        if(failed.length){
+          host.append(status);
+          throw Error([...new Set(failed.map(item=>item.reason.message))].join(' · '));
+        }
+        host.querySelectorAll('details').forEach((d,i)=>{if(opened[i])d.open=true;});
+      }
+    }catch(error){
+      status.textContent=error.message+' ';
+      if(status.parentNode!==host||!host.isConnected)return;
+      const retry=document.createElement('button');retry.type='button';retry.textContent='重试';retry.onclick=run;status.append(retry);
+    }
+  }
+  run();
+}
+function offlineControl(host){
+  const details=document.createElement('section'),summary=document.createElement('button'),body=document.createElement('div'),button=document.createElement('button'),status=document.createElement('span');
+  summary.textContent='特殊天体星历与离线下载';button.type='button';button.textContent='下载完整离线星历';
+  const note=document.createElement('p');note.textContent='NASA/JPL Horizons · 1800–2100 · 地心视黄经 · 四日采样，十二点插值。历史轨道差异可能影响临界判定。31 个年代包，共约 263 KiB（gzip）。';
+  summary.type='button';body.hidden=true;summary.setAttribute('aria-expanded','false');
+  summary.onclick=()=>{body.hidden=!body.hidden;summary.setAttribute('aria-expanded',String(!body.hidden));};
+  status.setAttribute('role','status');body.append(note,button,status);details.append(summary,body);host.append(details);
+  const job=globalThis.magicLoreMinorDownload??={controller:null,message:'',listeners:new Map()};
+  const refresh=()=>{
+    button.textContent=job.controller?'取消下载':job.message?'检查或继续下载':'下载完整离线星历';
+    status.textContent=job.message;
+  };
+  function notify(message){
+    job.message=message;
+    for(const [view,listener] of job.listeners){
+      if(view.isConnected)listener();else job.listeners.delete(view);
+    }
+  }
+  job.listeners.set(details,refresh);
+  for(const view of job.listeners.keys())if(view!==details&&!view.isConnected)job.listeners.delete(view);
+  refresh();
+  button.onclick=async()=>{
+    if(job.controller){job.controller.abort();return;}
+    job.controller=new AbortController();notify(' 正在检查离线星历…');
+    let message;
+    try{
+      const count=await (await engine()).download(job.controller.signal,n=>notify(' 已校验 '+n+'/31'));
+      message=count===31?' 31/31 已校验':' 已暂停，可继续下载';
+    }catch(error){message=' '+error.message;}
+    finally{job.controller=null;notify(message);}
+  };
+}
+
+Object.assign(exports,{minorNames,extendLayers,offlineControl});
+});
 __define("src/western/aspectOrbs.js",function(exports,__require){
 const DEFAULT_ASPECT_ORBS={0:8,60:4,90:6,120:6,180:8};
 function aspectOrbs(input={}){
@@ -328,7 +404,7 @@ function geocentricPositions(utc,input){
   return planets;
 }
 function planetAspects(points,input){
-  const planets=points.filter(p=>PLANETS.includes(p.name));
+  const planets=points.filter(p=>PLANETS.includes(p.name)||p.minorAspects===true);
   const limits=aspectOrbs(input),definitions=[[0,'合相',limits[0]],[60,'六合',limits[60]],[90,'刑相',limits[90]],[120,'拱相',limits[120]],[180,'对冲',limits[180]]];
   const aspects=[];
   planets.forEach((a,i)=>planets.slice(i+1).forEach(b=>{
@@ -467,7 +543,8 @@ Object.assign(exports,{specialPoint,apogeeCaution});
 __define("src/western/wheelSettings.js",function(exports,__require){
 const {DEFAULT_ASPECT_ORBS}=__require("src/western/aspectOrbs.js");
 const {apogeeCaution,specialPoint}=__require("src/western/points.js");
-const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',NorthNode:'北交点',SouthNode:'南交点',Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）'};
+const {minorNames,offlineControl}=__require("src/western/minorBridge.js");
+const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',NorthNode:'北交点',SouthNode:'南交点',Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）',...minorNames};
 const extras=['Fortune','MeanLilith','TrueLilith'];
 const defaults={lines:true,ASC:true,MC:true};
 const storageKey=typeof document!=='undefined'&&document.body?.classList.contains('pair-workspace')?'magiclore_pair_wheel_v1':'magiclore_wheel_v1';
@@ -495,6 +572,7 @@ function mountDisplay(host,update,options={}){
   }
   host.append(el('h4','盘面显示'),grid);
   for(const [key,title] of Object.entries(names)){
+    if(key in minorNames){if(!options.classical)choice(key,title);continue;}
     const extra=extras.includes(key),node=key.endsWith('Node');
     if(extra&&!options.points||options.classical&&['Uranus','Neptune','Pluto'].includes(key))continue;
     choice(key,title,!node&&!extra);
@@ -502,7 +580,8 @@ function mountDisplay(host,update,options={}){
   if(!options.noHouses)for(const axis of ['ASC','MC','DSC','IC'])choice(axis,axis);
   choice('degrees','星座内度数');if(options.motion)choice('retro','逆行标记');
   choice('rulers','传统守护星');choice('lines','相位线');
-  host.append(el('p','隐藏只影响盘面。相位按行星计算。度数标记显示整度，参数表按显示精度取整，临界位置以未取整计算为准。'+(options.points?'太阳几何高度 ≥ 0° 为昼。福点昼取 ASC + 月 − 日，夜取 ASC + 日 − 月。莉莉丝取平均或瞬时密切轨道远地点，带圆点为瞬时近似值。0.2° 为边界提醒范围，不是误差上限。':'')));
+  host.append(el('p','基础行星的显示开关只影响盘面。特殊天体单独选择是否参与相位。度数标记显示整度，参数表按显示精度取整，临界位置以未取整计算为准。'+(options.points?'太阳几何高度 ≥ 0° 为昼。福点昼取 ASC + 月 − 日，夜取 ASC + 日 − 月。莉莉丝取平均或瞬时密切轨道远地点，带圆点为瞬时近似值。0.2° 为边界提醒范围，不是误差上限。':'')));
+  if(!options.classical){choice('minorAspects','特殊天体参与相位');offlineControl(host);}
   return grid;
 }
 function aspectControls(host,settings,onChange){
@@ -537,7 +616,7 @@ function planetDetails(chart,name,{natal=null,housesFromNatal=true}={}){
  const cusps=natal&&housesFromNatal?natal.cusps:chart.cusps,limits=aspectOrbs(chart.input);
  const ruledHouses=cusps.flatMap((c,i)=>rulers[Math.floor(((c%360)+360)%360/30)]===name?[i+1]:[]);
  let aspects;
- if(natal){const limit=chart.input.transitOrb??3;aspects=[];for(const p of [...natal.planets,{name:'MC',longitude:natal.mc}].filter(p=>planets.has(p.name)||p.name==='MC')){const gap=Math.abs(((planet.longitude-p.longitude+540)%360)-180);for(const angle of [0,60,90,120,180]){const orb=Math.abs(gap-angle);if(limits[angle]>=0&&orb<=limit)aspects.push({other:p.name,angle,label:labels[angle],orb,limit,scope:'natal'});}}}
+ if(natal){const limit=chart.input.transitOrb??3;aspects=[];for(const p of [...natal.planets,{name:'MC',longitude:natal.mc}].filter(p=>planets.has(p.name)||p.minorAspects||p.name==='MC')){const gap=Math.abs(((planet.longitude-p.longitude+540)%360)-180);for(const angle of [0,60,90,120,180]){const orb=Math.abs(gap-angle);const effective=planet.minor||p.minor?limits[angle]:limit;if((!planet.minor||planet.minorAspects)&&limits[angle]>=0&&orb<=effective)aspects.push({other:p.name,angle,label:labels[angle],orb,limit:effective,scope:'natal'});}}}
  else aspects=chart.aspects.filter(a=>a.a===name||a.b===name).map(a=>({other:a.a===name?a.b:a.a,angle:a.angle,label:a.label,orb:a.orb,limit:limits[a.angle],scope:'chart'}));
  return {...planet,ruledHouses,aspects:aspects.sort((a,b)=>a.orb-b.orb),transit:!!natal};
 }
@@ -549,6 +628,11 @@ __define("src/western/planetSymbols.js",function(exports,__require){
 const north='<path d="M6 16a8 8 0 1 1 12 0"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/>';
 const lilith='<path d="M16 2a7.5 7.5 0 1 0 0 13 8 8 0 0 1 0-13Z" fill="currentColor"/><path d="M11 16v7M6 20h10"/>';
 const artwork={
+ Chiron:'<circle cx="11" cy="18" r="4.5"/><path d="M11 13V1m0 7 8-6m-8 6 8 5"/>',
+ Ceres:'<path d="M4 9a8 8 0 1 1 8 8v6m-5-4h10"/>',
+ Pallas:'<path d="m12 1 6 7-6 7-6-7zM12 15v8m-5-4h10"/>',
+ Juno:'<path d="M12 1v22m-5-4h10M4 8h16M6 2l12 12M18 2 6 14"/>',
+ Vesta:'<path d="m3 12 4 8h10l4-8M2 11q10 7 20 0M9 10q-4-3 1-8m4 9q-3-3 2-8"/>',
  NorthNode:north,SouthNode:'<g transform="rotate(180 12 12)">'+north+'</g>',
  Fortune:'<circle cx="12" cy="12" r="10"/><path d="M5 5l14 14M19 5L5 19"/>',
  MeanLilith:lilith,TrueLilith:lilith+'<circle cx="19" cy="8" r="1.8" fill="currentColor"/>',
@@ -565,7 +649,8 @@ const artwork={
 };
 // Fixed symbolic palette; independent of sign placement and aspect colors.
 const tones={Sun:'#a17e2b',Moon:'#8b929f',Mercury:'#777d87',Venus:'#62866c',Mars:'#af646b',Jupiter:'#5c80ae',Saturn:'#555b65',Uranus:'#568f99',Neptune:'#7876ac',Pluto:'#705b87'};
-const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+const {minorNames}=__require("src/western/minorBridge.js");
+const labels={...minorNames,Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
 function planetSymbol(name,point){if(!artwork[name])return '';const [x,y]=point;return `<g class="western-planet-symbol" data-planet="${name}" role="img" aria-label="${labels[name]}" transform="translate(${x-15} ${y-15}) scale(1.25)" fill="none" stroke="currentColor" style="color:${tones[name]||'var(--ink)'};stroke-width:1.65" stroke-linecap="round" stroke-linejoin="round"><title>${labels[name]}</title>${artwork[name]}</g>`;}
 
 Object.assign(exports,{planetSymbol});
@@ -574,7 +659,8 @@ __define("src/western/chartViews.js",function(exports,__require){
 const {classicalConditions}=__require("src/western/classicalNarrative.js");
 const {planetDetails}=__require("src/western/planetDetails.js");
 const {planetSymbol}=__require("src/western/planetSymbols.js");
-const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+const {minorNames}=__require("src/western/minorBridge.js");
+const names={...minorNames,Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
 const seven=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn'];
 const rulers=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter'];
 const exalt={Sun:0,Moon:1,Mercury:5,Venus:11,Mars:9,Jupiter:3,Saturn:6};
@@ -603,7 +689,7 @@ function shortPosition(longitude){const total=Math.round(norm(longitude)*60)%216
 const positionHTML=longitude=>{const [sign,degree]=shortPosition(longitude).split(' ');return `<span class="wv-sign">${sign}</span><span class="wv-degree">${degree}</span>`;};
 const icon=name=>`<svg class="wv-planet-icon" viewBox="0 0 30 30" role="img" aria-label="${names[name]}">${planetSymbol(name,[15,15])}</svg>`;
 function aspectMatrix(chart,{natal=null}={}){
- const rows=chart.planets.filter(p=>names[p.name]),columns=(natal||chart).planets.filter(p=>names[p.name]);
+ const rows=chart.planets.filter(p=>names[p.name]&&(!p.minor||p.minorAspects)),columns=(natal||chart).planets.filter(p=>names[p.name]&&(!p.minor||p.minorAspects));
  const cells=rows.map((p,i)=>{const details=planetDetails(chart,p.name,{natal});return columns.map((q,j)=>!natal&&j>=i?null:details.aspects.find(a=>a.other===q.name)||null);});
  return {rows,columns,cells,transit:!!natal};
 }
@@ -1087,11 +1173,12 @@ const names=labels;
 const glyphs={Sun:'☉',Moon:'☽',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'♅',Neptune:'♆',Pluto:'♇'};
 const signs=['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'];
 const zodiac=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
-const modernPlanets=new Set(['Uranus','Neptune','Pluto']);
+const {minorNames}=__require("src/western/minorBridge.js");
+const modernPlanets=new Set([...Object.keys(minorNames),'Uranus','Neptune','Pluto']);
 function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
   const show=displayOptions(),annotated=show.degrees||show.retro;
   const visible=name=>(!classical||!modernPlanets.has(name))&&(show[name]??!!glyphs[name]);
-  const extra=['NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
+  const extra=[...Object.keys(minorNames),'NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
   const rulers=['♂','♀','☿','☽','☉','☿','♀','♂','♃','♄','♄','♃'];
   const size=638,center=310,aspectRadius=165;
   const point=(longitude,r)=>{const a=(180+(longitude-c.asc))*Math.PI/180;return [center+r*Math.cos(a),center-r*Math.sin(a)];};
@@ -1106,7 +1193,7 @@ function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
   const byName=Object.fromEntries(c.planets.map(p=>[p.name,p]));
   const aspectColors={0:'#b69b6a',60:'#829b87',90:'#bf8588',120:'#829fc0',150:'#9b92aa',180:'#b8738b'};
   if(natalOverlay){
-   const hits=comparison ? comparison.hits : c.planets.filter(p=>glyphs[p.name]).flatMap(p=>planetDetails(c,p.name,{natal:natalOverlay}).aspects.filter(a=>a.other!=='MC').map(a=>({...a,planet:p}))).sort((a,b)=>a.orb-b.orb).slice(0,24);
+   const hits=comparison ? comparison.hits : c.planets.filter(p=>glyphs[p.name]||p.minorAspects).flatMap(p=>planetDetails(c,p.name,{natal:natalOverlay}).aspects.filter(a=>a.other!=='MC').map(a=>({...a,planet:p}))).sort((a,b)=>a.orb-b.orb).slice(0,24);
    for(const a of hits){if(!show.lines||!visible(a.planet.name)||!visible(a.other))continue;const n=natalOverlay.planets.find(p=>p.name===a.other);svg+=line(point(a.planet.longitude,aspectRadius),point(n.longitude,aspectRadius),`class="western-aspect western-cross-aspect" data-angle="${a.angle}" stroke="${aspectColors[a.angle]}" stroke-width="1.7" opacity=".55"`);}
    svg+='<circle cx="310" cy="310" r="200" fill="none" stroke="var(--line)" stroke-width=".7"/>';
   }else c.aspects.forEach(a=>{if(!show.lines||!visible(a.a)||!visible(a.b))return;const major=[0,60,90,120,180].includes(a.angle);svg+=line(point(byName[a.a].longitude,aspectRadius),point(byName[a.b].longitude,aspectRadius),`class="western-aspect" data-angle="${a.angle}" stroke="${aspectColors[a.angle]||'#9b92aa'}" stroke-width="${major?1.7:1.2}" opacity="${major?.66:.32}"`);});
@@ -1147,6 +1234,8 @@ function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
 Object.assign(exports,{names,signs,wheel});
 });
 __define("src/western/westernApp.js",function(exports,__require){
+const {extendLayers}=__require("src/western/minorBridge.js");
+const {displayOptions}=__require("src/western/wheelSettings.js");
 const {withPoints,mountDisplay,nodeLabels}=__require("src/western/wheelSettings.js");
 const {zodiacOffset}=__require("src/western/calculateWesternChart.js");
 const {julianTimes}=__require("src/vedic/astronomy.js");
@@ -1166,13 +1255,14 @@ const $=id=>document.getElementById(id);
 function position(value) {const p=splitLongitude(value);return `${signs[p.signIndex]} ${p.degree}°${String(p.arcminute).padStart(2,'0')}′${String(p.arcsecond).padStart(2,'0')}″`;}
 const tableCache=new WeakMap();
 let chart,astrologyMode="modern",workspaceView="wheel";const chartHosts=new Set();
-function drawInteractive(host,c,{natal=null,transit=false,overlay=false}={}){
+function drawInteractive(host,c,{natal=null,transit=false,overlay=false}={},enriched=null){
  const source=c,birth=natal;
+ if(enriched)[c,natal]=enriched;
  if(!transit)c=withPoints(c);
- const previous=host.dataset.selectedPlanet;for(const item of chartHosts)if(!item.host.isConnected)chartHosts.delete(item);for(const item of chartHosts)if(item.host===host)chartHosts.delete(item);chartHosts.add({host,chart:source,natal:birth,transit,overlay});host.innerHTML=wheel(c,overlay?natal:null);const svg=host.querySelector('svg');if(transit)svg.setAttribute('aria-label','行运行星落入本命宫位');
+ const previous=host.dataset.selectedPlanet;queueMicrotask(()=>{for(const item of chartHosts)if(!item.host.isConnected)chartHosts.delete(item);});for(const item of chartHosts)if(item.host===host)chartHosts.delete(item);chartHosts.add({host,chart:source,natal:birth,transit,overlay});host.innerHTML=wheel(c,overlay?natal:null);const svg=host.querySelector('svg');if(transit)svg.setAttribute('aria-label','行运行星落入本命宫位');
  const panel=document.createElement('section');panel.className='western-planet-detail';panel.hidden=true;panel.setAttribute('aria-live','polite');panel.setAttribute('aria-label','行星详情');host.append(panel);
- const dataView=document.createElement('div');dataView.className='western-data-view';if(!tableCache.has(source))tableCache.set(source,chartDataHTML(source,{natal}));
- dataView.innerHTML=tableCache.get(source);dataView.hidden=workspaceView==='wheel';svg.classList.add('western-main-wheel');svg.hidden=workspaceView!=='wheel';svg.style.display=workspaceView==='wheel'?'':'none';host.append(dataView);host.dataset.westernView=workspaceView;const groups=[...svg.querySelectorAll('.western-planet-hit')];
+ const dataView=document.createElement('div');dataView.className='western-data-view';if(!tableCache.has(source))tableCache.set(source,chartDataHTML(source,{natal:birth}));
+ dataView.innerHTML=enriched?chartDataHTML(c,{natal}):tableCache.get(source);dataView.hidden=workspaceView==='wheel';svg.classList.add('western-main-wheel');svg.hidden=workspaceView!=='wheel';svg.style.display=workspaceView==='wheel'?'':'none';host.append(dataView);host.dataset.westernView=workspaceView;const groups=[...svg.querySelectorAll('.western-planet-hit')];
  const params=document.createElement('details');params.className='wheel-params';
  const summarize=(title,rows)=>'<div class="derived-scroll"><table aria-label="'+title+'"><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  params.innerHTML='<summary>行星、点位与宫位参数</summary>'+summarize('星体参数',c.planets.map(p=>[names[p.name],position(p.longitude),p.house+' 宫',p.formula||(p.retrograde?'逆行':'顺行')]))+summarize('宫头与四轴',[...c.cusps.map((d,i)=>[i+1+' 宫',position(d)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,position([c.asc,c.asc+180,c.mc,c.mc+180][i])])]);
@@ -1194,6 +1284,7 @@ function drawInteractive(host,c,{natal=null,transit=false,overlay=false}={}){
  }
  svg.addEventListener('click',event=>{if(!event.target.closest('.western-planet-hit'))return;const rect=svg.getBoundingClientRect(),box=svg.viewBox.baseVal,x=box.x+(event.clientX-rect.left)/rect.width*box.width,y=box.y+(event.clientY-rect.top)/rect.height*box.height;const nearest=groups.map(g=>({g,d:Math.hypot(x-Number(g.dataset.x),y-Number(g.dataset.y))})).sort((a,b)=>a.d-b.d)[0];if(nearest)choose(nearest.g.dataset.planetName,nearest.g.dataset.layer);});
  for(const g of groups)g.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(g.dataset.planetName,g.dataset.layer);}});
+ if(!enriched)extendLayers(host,[source,birth],displayOptions(),layers=>drawInteractive(host,source,{natal:birth,transit,overlay},layers));
  if(previous&&groups.some(g=>g.dataset.planetName===previous))choose(previous,host.dataset.selectedLayer||'chart');
 }
 let preferences={};

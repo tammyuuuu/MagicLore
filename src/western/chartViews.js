@@ -1,7 +1,8 @@
 import {classicalConditions} from './classicalNarrative.js';
 import {planetDetails} from './planetDetails.js';
 import {planetSymbol} from './planetSymbols.js';
-const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+import {minorNames} from './minorBridge.js';
+const names={...minorNames,Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
 const seven=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn'];
 const rulers=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter'];
 const exalt={Sun:0,Moon:1,Mercury:5,Venus:11,Mars:9,Jupiter:3,Saturn:6};
@@ -30,7 +31,7 @@ export function shortPosition(longitude){const total=Math.round(norm(longitude)*
 const positionHTML=longitude=>{const [sign,degree]=shortPosition(longitude).split(' ');return `<span class="wv-sign">${sign}</span><span class="wv-degree">${degree}</span>`;};
 const icon=name=>`<svg class="wv-planet-icon" viewBox="0 0 30 30" role="img" aria-label="${names[name]}">${planetSymbol(name,[15,15])}</svg>`;
 export function aspectMatrix(chart,{natal=null}={}){
- const rows=chart.planets.filter(p=>names[p.name]),columns=(natal||chart).planets.filter(p=>names[p.name]);
+ const rows=chart.planets.filter(p=>names[p.name]&&(!p.minor||p.minorAspects)),columns=(natal||chart).planets.filter(p=>names[p.name]&&(!p.minor||p.minorAspects));
  const cells=rows.map((p,i)=>{const details=planetDetails(chart,p.name,{natal});return columns.map((q,j)=>!natal&&j>=i?null:details.aspects.find(a=>a.other===q.name)||null);});
  return {rows,columns,cells,transit:!!natal};
 }
