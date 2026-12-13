@@ -20,3 +20,8 @@ for name in files:
         digest=hashlib.sha256((root/name).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
         if digest!=files[name]: git_files[name]=digest
 (root/'asset-manifest.json').write_text(json.dumps({'version':1,'files':files,'gitFiles':git_files,'modules':modules},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+
+# Bind optional-loader recovery to this release's manifest, including on old tabs.
+worker=root/'sw.js'
+manifest_hash=hashlib.sha256((root/'asset-manifest.json').read_bytes()).hexdigest()
+worker.write_text(re.sub(r"const manifestHash='[^']+'",f"const manifestHash='{manifest_hash}'",worker.read_text(encoding='utf-8')),encoding='utf-8')

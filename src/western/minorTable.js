@@ -93,7 +93,7 @@ function load(year,verify=false){
 }
 const recentPositions=new WeakMap();
 export async function positions(ms,indices){
-  const {lookup}=await load(decade(ms));
+  const {lookup,stored}=await load(decade(ms));
   let recent=recentPositions.get(lookup);
   if(!recent){recent=new Map();recentPositions.set(lookup,recent);}
   if(!recent.has(ms)){
@@ -101,10 +101,25 @@ export async function positions(ms,indices){
     recent.set(ms,new Map());
   }
   const values=recent.get(ms);
-  return indices.map(i=>{
+  const result=indices.map(i=>{
     if(!values.has(i))values.set(i,{longitude:lookup(ms,i),speed:signed(lookup(ms+.05*day,i)-lookup(ms-.05*day,i))/.1});
     return {...values.get(i)};
   });
+  result.stored=stored;
+  return result;
+}
+export async function cachedCount(){
+  const base=new URL('./',document.baseURI);
+  const cache=await caches.open('magiclore-'+encodeURIComponent(base.pathname)+'-optional-minor-v1');
+  let count=0;
+  for(const [year,[file]] of Object.entries(minorManifest)){
+    const url=new URL('assets/ephemeris/minor/v1/'+file,base);
+    const response=await cache.match(url);
+    if(response){
+      try{await parse(response,Number(year));count++;}catch{/* Recover on explicit download. */}
+    }
+  }
+  return count;
 }
 export async function download(signal,progress){
   let count=0;

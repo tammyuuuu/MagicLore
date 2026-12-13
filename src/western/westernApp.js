@@ -42,13 +42,13 @@ function drawInteractive(host,c,{natal=null,transit=false,overlay=false}={},enri
  panel.innerHTML=`<header><h3>${overlay?(isNatal?'本命 · ':'行运 · '):''}${names[name]}</h3><button type="button" aria-label="关闭行星详情">×</button></header><div class="wp-facts"><span>${position(detail.longitude)}</span><span>${detail.transit?(overlay?'行运落本命':'行运落'):'落'}第${detail.house}宫 · ${detail.retrograde?'逆行':'顺行'}</span><span>${detail.transit?(overlay?'主宰本命宫位':'主宰行运宫位'):'主宰宫位'}：${ruled}</span></div><div class="wp-aspects"><h4>${detail.transit?'与本命的主要相位':'主要相位'}</h4>${detail.aspects.length?detail.aspects.map(a=>`<div><span>${a.scope==='natal'?'本命':''}${names[a.other]||'天顶'} · ${a.label}</span><small>偏差 ${a.orb.toFixed(2)}° / 容许度 ${a.limit}°</small></div>`).join(''):'<p>当前容许度内无主要相位</p>'}</div>`;
  if(detail.formula||name.endsWith('Node')){
    panel.querySelector('.wp-facts').textContent=position(detail.longitude)+' · 第 '+detail.house+' 宫 · '+(detail.formula||nodeLabels[selectedChart.input.nodeType||'mean']);
-   panel.querySelector('.wp-aspects').remove();
+   if(!detail.minor||!detail.minorAspects)panel.querySelector('.wp-aspects').remove();
  }
  panel.querySelector('button').onclick=()=>{panel.hidden=true;delete host.dataset.selectedPlanet;for(const g of groups)g.setAttribute('aria-pressed','false');};
  }
  svg.addEventListener('click',event=>{if(!event.target.closest('.western-planet-hit'))return;const rect=svg.getBoundingClientRect(),box=svg.viewBox.baseVal,x=box.x+(event.clientX-rect.left)/rect.width*box.width,y=box.y+(event.clientY-rect.top)/rect.height*box.height;const nearest=groups.map(g=>({g,d:Math.hypot(x-Number(g.dataset.x),y-Number(g.dataset.y))})).sort((a,b)=>a.d-b.d)[0];if(nearest)choose(nearest.g.dataset.planetName,nearest.g.dataset.layer);});
  for(const g of groups)g.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(g.dataset.planetName,g.dataset.layer);}});
- if(!enriched)extendLayers(host,[source,birth],displayOptions(),layers=>drawInteractive(host,source,{natal:birth,transit,overlay},layers));
+ if(!enriched)extendLayers(host,[source,birth],displayOptions(),layers=>drawInteractive(host,source,{natal:birth,transit,overlay},layers),transit);
  if(previous&&groups.some(g=>g.dataset.planetName===previous))choose(previous,host.dataset.selectedLayer||'chart');
 }
 let preferences={};

@@ -12,3 +12,11 @@ export function aspectOrbs(input={}){
   for(const angle of input.disabledAspects||[])if(Object.hasOwn(result,angle))result[angle]=-1;
   return result;
 }
+
+export function transitAspectOrbs(input){
+  const limits=aspectOrbs(input);
+  for(const angle of Object.keys(limits)){
+    if(limits[angle]>=0)limits[angle]=input.transitOrb??3;
+  }
+  return limits;
+}

@@ -1,6 +1,6 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261213-stageD2-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const VERSION='20261213-stageD31-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
 const core=['index.html','mobile.css','typography.css','home.css','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
 // Optional data packs have their own lifecycle; rotate only release caches here.
 const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
@@ -54,7 +54,44 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   }
   }catch(error){await caches.delete(CORE);await caches.delete(RUNTIME);throw error;}
 })()));
-self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE')self.skipWaiting();});
+// Updated alongside asset-manifest.json by build_pwa_manifest.py.
+const manifestHash='973541aa99354d27a22317d4f334709084ccb3a4ced484dff4a00077ace7f457';
+async function digest(response){
+  const bytes=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function verifiedAsset(cacheName,path,hashes,repair){
+  const cache=await caches.open(cacheName),url=new URL(path,BASE);
+  const valid=async r=>r?.ok&&hashes.includes(await digest(r.clone()));
+  const cached=await cache.match(url);
+  if(await valid(cached))return cached;
+  if(!repair)return null;
+  const fresh=await fetch(new Request(url,{cache:'reload'}));
+  if(!await valid(fresh))return null;
+  await cache.put(url,fresh);
+  const stored=await cache.match(url);
+  return await valid(stored)?stored:null;
+}
+async function minorLoaderReady(repair,clientUrl){
+  const metadata=await verifiedAsset(CORE,'asset-manifest.json',[manifestHash],repair);
+  if(!metadata)return false;
+  const manifest=await metadata.json(),path='western-minor-v1.js';
+  // A first navigation can finish before this worker takes control.
+  const page=new URL(clientUrl).pathname.slice(BASE.pathname.length);
+  if(!['western_web.html','relationship.html'].includes(page))return false;
+  for(const file of [path,...manifest.modules[page]]){
+    const cacheName=core.includes(file)?CORE:RUNTIME;
+    if(!await verifiedAsset(cacheName,file,[manifest.files[file],manifest.gitFiles?.[file]],repair))return false;
+  }
+  return true;
+}
+self.addEventListener('message',event=>{
+  if(event.data?.type==='ACTIVATE')self.skipWaiting();
+  if(event.data?.type==='MINOR_OFFLINE_CHECK'&&event.ports?.[0]){
+    event.waitUntil(minorLoaderReady(event.data.repair===true,event.source.url)
+      .catch(()=>false).then(ready=>event.ports[0].postMessage(ready)));
+  }
+});
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await self.clients.claim();
   try{
@@ -79,11 +116,12 @@ self.addEventListener('fetch',event=>{
   if(url.pathname.startsWith(BASE.pathname+'assets/ephemeris/'))return;
   // Only static code and assets are cached. Records live separately in localStorage.
   if(!/\.(html|js|css|json|svg|png|webp|webmanifest)$/.test(url.pathname)&&url.pathname!==BASE.pathname)return;
+  const retryLoader=url.pathname===BASE.pathname+'western-minor-v1.js'&&url.searchParams.has('minorRetry');
   url.search='';url.hash='';const key=url.pathname===BASE.pathname?new URL('index.html',BASE).href:url.href;
   let write;
   const result=(async()=>{
     const cached=await lookup(CORE,key)||await lookup(RUNTIME,key);
-    if(cached)return cached;
+    if(cached&&!retryLoader)return cached;
     let response;
     try{response=await fetch(new Request(event.request,{cache:'reload'}));}
     catch{

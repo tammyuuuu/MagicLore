@@ -7,16 +7,52 @@ function __require(id){if(__cache[id])return __cache[id];const exports={};__cach
 __define("src/western/minorBridge.js",function(exports,__require){
 const minorNames={Chiron:'凯龙星',Ceres:'谷神星',Pallas:'智神星',Juno:'婚神星',Vesta:'灶神星'};
 
+function validEngine(api){
+  return api?.apiVersion==='minor/v1.1'&&
+    ['extendChart','markOverlayBoundaries','download','cachedCount'].every(name=>typeof api[name]==='function');
+}
 function engine(){
-  if(globalThis.MagicLoreMinor)return Promise.resolve(globalThis.MagicLoreMinor);
-  return globalThis.magicLoreMinorLoading??=new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src='western-minor-v1.js';
-    script.onload=()=>{script.remove();resolve(globalThis.MagicLoreMinor);};
-    script.onerror=()=>{script.remove();globalThis.magicLoreMinorLoading=null;reject(Error('星历模块读取失败'));};
+  if(globalThis.magicLoreMinorLoading)return globalThis.magicLoreMinorLoading;
+  if(validEngine(globalThis.MagicLoreMinor))return Promise.resolve(globalThis.MagicLoreMinor);
+  const script=document.createElement('script');
+  script.src='western-minor-v1.js'+(globalThis.magicLoreMinorRetry?'?minorRetry='+globalThis.magicLoreMinorRetry:'');
+  globalThis.MagicLoreMinor=undefined;
+  let executionFailed=false;
+  const onError=event=>{if(event.filename===script.src)executionFailed=true;};
+  window.addEventListener('error',onError);
+  const task=new Promise((resolve,reject)=>{
+    script.onload=()=>{
+      const api=globalThis.MagicLoreMinor;
+      if(!executionFailed&&validEngine(api))resolve(api);
+      else reject(Error('星历模块接口或版本异常'));
+    };
+    script.onerror=()=>reject(Error('星历模块读取失败'));
     document.head.append(script);
+  }).catch(error=>{
+    globalThis.MagicLoreMinor=undefined;
+    globalThis.magicLoreMinorRetry=(globalThis.magicLoreMinorRetry||0)+1;
+    throw error;
+  }).finally(()=>{
+    window.removeEventListener('error',onError);
+    script.remove();
+    if(globalThis.magicLoreMinorLoading===task)globalThis.magicLoreMinorLoading=null;
+  });
+  globalThis.magicLoreMinorLoading=task;
+  return task;
+}
+
+function loaderReady(repair){
+  const worker=navigator.serviceWorker?.controller;
+  if(!worker)return Promise.resolve(false);
+  return new Promise(resolve=>{
+    const channel=new MessageChannel();
+    const finish=value=>{clearTimeout(timer);channel.port1.close();resolve(value);};
+    const timer=setTimeout(()=>finish(false),repair?30000:4000);
+    channel.port1.onmessage=event=>finish(event.data===true&&worker===navigator.serviceWorker.controller);
+    worker.postMessage({type:'MINOR_OFFLINE_CHECK',repair},[channel.port2]);
   });
 }
-function extendLayers(host,layers,settings,render){
+function extendLayers(host,layers,settings,render,personalTransit=false){
   const names=Object.keys(minorNames).filter(name=>settings[name]===true);
   if(!names.length||document.body.dataset.pairWesternMode==='classical'||layers[0].input.astrologyMode==='classical')return;
   const status=document.createElement('p');status.setAttribute('role','status');host.append(status);
@@ -24,13 +60,15 @@ function extendLayers(host,layers,settings,render){
     status.textContent='正在加载特殊天体…';
     try{
       const api=await engine();
-      const settled=await Promise.allSettled(layers.map(chart=>chart?api.extendChart(chart,names,settings.minorAspects===true):null));
+      const settled=await Promise.allSettled(layers.map((chart,i)=>chart?api.extendChart(chart,names,settings.minorAspects===true,undefined,personalTransit&&i===0):null));
       const failed=settled.filter(item=>item.status==='rejected');
       const result=settled.map((item,i)=>item.status==='fulfilled'?item.value:layers[i]);
-      api.markOverlayBoundaries(result);
+      api.markOverlayBoundaries(result,personalTransit);
       if(status.parentNode===host&&host.isConnected){
         const opened=[...host.querySelectorAll('details')].map(d=>d.open);
         render(result);
+        const storageWarning=result.some(chart=>chart?.minorSessionOnly);
+        if(storageWarning&&!failed.length){status.textContent='本次星历仅在线可用，未保存到离线缓存';host.append(status);}
         if(failed.length){
           host.append(status);
           throw Error([...new Set(failed.map(item=>item.reason.message))].join(' · '));
@@ -50,11 +88,11 @@ function offlineControl(host){
   summary.textContent='特殊天体星历与离线下载';button.type='button';button.textContent='下载完整离线星历';
   const note=document.createElement('p');note.textContent='NASA/JPL Horizons · 1800–2100 · 地心视黄经 · 四日采样，十二点插值。历史轨道差异可能影响临界判定。31 个年代包，共约 263 KiB（gzip）。';
   summary.type='button';body.hidden=true;summary.setAttribute('aria-expanded','false');
-  summary.onclick=()=>{body.hidden=!body.hidden;summary.setAttribute('aria-expanded',String(!body.hidden));};
+
   status.setAttribute('role','status');body.append(note,button,status);details.append(summary,body);host.append(details);
   const job=globalThis.magicLoreMinorDownload??={controller:null,message:'',listeners:new Map()};
   const refresh=()=>{
-    button.textContent=job.controller?'取消下载':job.message?'检查或继续下载':'下载完整离线星历';
+    button.textContent=job.controller?'取消下载':job.started?'检查或继续下载':'下载完整离线星历';
     status.textContent=job.message;
   };
   function notify(message){
@@ -66,13 +104,34 @@ function offlineControl(host){
   job.listeners.set(details,refresh);
   for(const view of job.listeners.keys())if(view!==details&&!view.isConnected)job.listeners.delete(view);
   refresh();
+  async function inspect(api,repair){
+    if(location.protocol==='file:')return repair?' 31/31 已校验 · 本地文件可用':' 使用本地星历文件';
+    const [count,ready]=await Promise.all([api.cachedCount(),loaderReady(repair)]);
+    if(!ready)return ' '+count+'/31 年代包可用 · 加载器、清单或页面资源未离线保存';
+    return count===31?' 31/31 已校验 · 完整离线可用':' '+count+'/31 年代包可用';
+  }
+  summary.onclick=async()=>{
+    body.hidden=!body.hidden;
+    summary.setAttribute('aria-expanded',String(!body.hidden));
+    if(body.hidden||job.controller)return;
+    const generation=job.generation=(job.generation||0)+1;
+    notify(' 正在检查离线星历…');
+    let message;
+    try{message=await inspect(await engine(),false);}
+    catch(error){message=' '+error.message;}
+    if(generation===job.generation)notify(message);
+  };
   button.onclick=async()=>{
     if(job.controller){job.controller.abort();return;}
+    job.started=true;job.generation=(job.generation||0)+1;
     job.controller=new AbortController();notify(' 正在检查离线星历…');
     let message;
     try{
-      const count=await (await engine()).download(job.controller.signal,n=>notify(' 已校验 '+n+'/31'));
-      message=count===31?' 31/31 已校验':' 已暂停，可继续下载';
+      if(globalThis.magicLoreMinorRetry&&!validEngine(globalThis.MagicLoreMinor)&&location.protocol!=='file:')await loaderReady(true);
+      const api=await engine();
+      const count=await api.download(job.controller.signal,n=>notify(' 已校验 '+n+'/31'));
+      message=count===31?await inspect(api,true):'';
+      if(job.controller.signal.aborted)message=' 已暂停，可继续下载';
     }catch(error){message=' '+error.message;}
     finally{job.controller=null;notify(message);}
   };
@@ -96,7 +155,15 @@ function aspectOrbs(input={}){
   return result;
 }
 
-Object.assign(exports,{DEFAULT_ASPECT_ORBS,aspectOrbs});
+function transitAspectOrbs(input){
+  const limits=aspectOrbs(input);
+  for(const angle of Object.keys(limits)){
+    if(limits[angle]>=0)limits[angle]=input.transitOrb??3;
+  }
+  return limits;
+}
+
+Object.assign(exports,{DEFAULT_ASPECT_ORBS,aspectOrbs,transitAspectOrbs});
 });
 __define("src/vedic/zodiac.js",function(exports,__require){
 const SIGNS=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
@@ -607,16 +674,28 @@ function aspectControls(host,settings,onChange){
 Object.assign(exports,{names,nodeLabels,displayOptions,withPoints,mountDisplay,aspectControls});
 });
 __define("src/western/planetDetails.js",function(exports,__require){
-const {aspectOrbs}=__require("src/western/aspectOrbs.js");
+const {aspectOrbs,transitAspectOrbs}=__require("src/western/aspectOrbs.js");
 const rulers=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter'];
 const labels={0:'合相',60:'六合',90:'刑相',120:'拱相',180:'对冲'};
 const planets=new Set(['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto']);
 function planetDetails(chart,name,{natal=null,housesFromNatal=true}={}){
  const planet=chart.planets.find(p=>p.name===name);if(!planet)return null;
- const cusps=natal&&housesFromNatal?natal.cusps:chart.cusps,limits=aspectOrbs(chart.input);
+ const cusps=natal&&housesFromNatal?natal.cusps:chart.cusps,limits=natal?transitAspectOrbs(chart.input):aspectOrbs(chart.input);
  const ruledHouses=cusps.flatMap((c,i)=>rulers[Math.floor(((c%360)+360)%360/30)]===name?[i+1]:[]);
  let aspects;
- if(natal){const limit=chart.input.transitOrb??3;aspects=[];for(const p of [...natal.planets,{name:'MC',longitude:natal.mc}].filter(p=>planets.has(p.name)||p.minorAspects||p.name==='MC')){const gap=Math.abs(((planet.longitude-p.longitude+540)%360)-180);for(const angle of [0,60,90,120,180]){const orb=Math.abs(gap-angle);const effective=planet.minor||p.minor?limits[angle]:limit;if((!planet.minor||planet.minorAspects)&&limits[angle]>=0&&orb<=effective)aspects.push({other:p.name,angle,label:labels[angle],orb,limit:effective,scope:'natal'});}}}
+ if(natal){
+   aspects=[];
+   const targets=[...natal.planets,{name:'MC',longitude:natal.mc}];
+   for(const target of targets){
+     if(!planets.has(target.name)&&!target.minorAspects&&target.name!=='MC')continue;
+     if(planet.minor&&!planet.minorAspects)break;
+     const gap=Math.abs(((planet.longitude-target.longitude+540)%360)-180);
+     for(const angle of [0,60,90,120,180]){
+       const orb=Math.abs(gap-angle),limit=limits[angle];
+       if(orb<=limit)aspects.push({other:target.name,angle,label:labels[angle],orb,limit,scope:'natal'});
+     }
+   }
+ }
  else aspects=chart.aspects.filter(a=>a.a===name||a.b===name).map(a=>({other:a.a===name?a.b:a.a,angle:a.angle,label:a.label,orb:a.orb,limit:limits[a.angle],scope:'chart'}));
  return {...planet,ruledHouses,aspects:aspects.sort((a,b)=>a.orb-b.orb),transit:!!natal};
 }
@@ -1278,13 +1357,13 @@ function drawInteractive(host,c,{natal=null,transit=false,overlay=false}={},enri
  panel.innerHTML=`<header><h3>${overlay?(isNatal?'本命 · ':'行运 · '):''}${names[name]}</h3><button type="button" aria-label="关闭行星详情">×</button></header><div class="wp-facts"><span>${position(detail.longitude)}</span><span>${detail.transit?(overlay?'行运落本命':'行运落'):'落'}第${detail.house}宫 · ${detail.retrograde?'逆行':'顺行'}</span><span>${detail.transit?(overlay?'主宰本命宫位':'主宰行运宫位'):'主宰宫位'}：${ruled}</span></div><div class="wp-aspects"><h4>${detail.transit?'与本命的主要相位':'主要相位'}</h4>${detail.aspects.length?detail.aspects.map(a=>`<div><span>${a.scope==='natal'?'本命':''}${names[a.other]||'天顶'} · ${a.label}</span><small>偏差 ${a.orb.toFixed(2)}° / 容许度 ${a.limit}°</small></div>`).join(''):'<p>当前容许度内无主要相位</p>'}</div>`;
  if(detail.formula||name.endsWith('Node')){
    panel.querySelector('.wp-facts').textContent=position(detail.longitude)+' · 第 '+detail.house+' 宫 · '+(detail.formula||nodeLabels[selectedChart.input.nodeType||'mean']);
-   panel.querySelector('.wp-aspects').remove();
+   if(!detail.minor||!detail.minorAspects)panel.querySelector('.wp-aspects').remove();
  }
  panel.querySelector('button').onclick=()=>{panel.hidden=true;delete host.dataset.selectedPlanet;for(const g of groups)g.setAttribute('aria-pressed','false');};
  }
  svg.addEventListener('click',event=>{if(!event.target.closest('.western-planet-hit'))return;const rect=svg.getBoundingClientRect(),box=svg.viewBox.baseVal,x=box.x+(event.clientX-rect.left)/rect.width*box.width,y=box.y+(event.clientY-rect.top)/rect.height*box.height;const nearest=groups.map(g=>({g,d:Math.hypot(x-Number(g.dataset.x),y-Number(g.dataset.y))})).sort((a,b)=>a.d-b.d)[0];if(nearest)choose(nearest.g.dataset.planetName,nearest.g.dataset.layer);});
  for(const g of groups)g.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(g.dataset.planetName,g.dataset.layer);}});
- if(!enriched)extendLayers(host,[source,birth],displayOptions(),layers=>drawInteractive(host,source,{natal:birth,transit,overlay},layers));
+ if(!enriched)extendLayers(host,[source,birth],displayOptions(),layers=>drawInteractive(host,source,{natal:birth,transit,overlay},layers),transit);
  if(previous&&groups.some(g=>g.dataset.planetName===previous))choose(previous,host.dataset.selectedLayer||'chart');
 }
 let preferences={};

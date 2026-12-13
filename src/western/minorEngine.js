@@ -1,18 +1,19 @@
-import {positions,download} from './minorTable.js';
+import {positions} from './minorTable.js';
 import {houseOf,zodiacOffset,planetAspects,westernUtc,PLANETS} from './calculateWesternChart.js';
 import {julianTimes} from '../vedic/astronomy.js';
 import {nearMidpoint} from './derivedCharts.js';
 import {minorNames} from './minorBridge.js';
-import {aspectOrbs} from './aspectOrbs.js';
-export {download};
+import {aspectOrbs,transitAspectOrbs} from './aspectOrbs.js';
+export {download,cachedCount} from './minorTable.js';
+export const apiVersion='minor/v1.1';
 const norm=x=>(x%360+360)%360;
 const gap=(a,b)=>Math.abs(norm(a-b+180)-180);
 // Add overlay warnings only to freshly created display points, never to base cache entries.
-export function markOverlayBoundaries(layers){
+export function markOverlayBoundaries(layers,personalTransit=false){
   const primary=layers[0];
   for(const other of new Set(layers.slice(1).filter(Boolean))){
     for(const [source,reference] of [[primary,other],[other,primary]]){
-      const limits=Object.entries(aspectOrbs(primary.input));
+      const limits=Object.entries(personalTransit?transitAspectOrbs(primary.input):aspectOrbs(primary.input));
       for(const point of source.planets.filter(p=>p.minor)){
         const nearCusp=reference.cusps?.some(c=>gap(c,point.longitude)<=point.tolerance);
         const nearAspect=point.minorAspects&&reference.planets.some(q=>(q.minorAspects||PLANETS.includes(q.name))&&limits.some(([angle,orb])=>orb>=0&&Math.abs(Math.abs(gap(point.longitude,q.longitude)-angle)-orb)<=point.tolerance+(q.tolerance||0)));
@@ -21,7 +22,7 @@ export function markOverlayBoundaries(layers){
     }
   }
 }
-export async function extendChart(chart,names,aspects,readPositions=positions){
+export async function extendChart(chart,names,aspects,readPositions=positions,transitOuter=false){
   const epochs=chart.minorEpochs||[chart.utc||westernUtc(chart.input)];
   const dates=epochs.map(epoch=>new Date(epoch));
   const indices=names.map(name=>Object.keys(minorNames).indexOf(name));
@@ -51,9 +52,9 @@ export async function extendChart(chart,names,aspects,readPositions=positions){
   for(const p of points){
     const nearSign=Math.min(p.longitude%30,30-p.longitude%30)<=tolerance;
     const nearHouse=chart.cusps?.some(c=>gap(c,p.longitude)<=tolerance);
-    const nearAspect=aspects&&planets.some(q=>q!==p&&(q.minor||PLANETS.includes(q.name))&&limits.some(([angle,limit])=>limit>=0&&Math.abs(Math.abs(gap(p.longitude,q.longitude)-Number(angle))-limit)<=tolerance*(q.minor?2:1)));
+    const nearAspect=!transitOuter&&aspects&&planets.some(q=>q!==p&&(q.minor||PLANETS.includes(q.name))&&limits.some(([angle,limit])=>limit>=0&&Math.abs(Math.abs(gap(p.longitude,q.longitude)-Number(angle))-limit)<=tolerance*(q.minor?2:1)));
     if(historical)p.formula+=' · 历史星历';
     if(nearSign||nearHouse||nearAspect)p.formula+=' · 接近分界';
   }
-  return {...chart,planets,aspects:aspects?planetAspects(planets,chart.input):chart.aspects,minorWarnings:warnings};
+  return {...chart,planets,aspects:aspects?planetAspects(planets,chart.input):chart.aspects,minorWarnings:warnings,minorSessionOnly:data.some(row=>row.stored===false)};
 }
