@@ -21,13 +21,14 @@ with sync_playwright() as pw:
     p = browser.new_page(viewport={'width':390,'height':840}, has_touch=True)
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
-    p.goto(base+'index.html')
+    p.set_default_navigation_timeout(120000 if args.url else 30000)
+    p.goto(base+'index.html',wait_until='domcontentloaded')
     p.wait_for_selector('[data-ml-ready]',state='attached')
-    p.set_default_timeout(7500)
+    p.set_default_timeout(90000 if args.url else 7500)
     pair = p.evaluate("""async()=>{const db=await import('./person-store.js'),a=db.getPerson('magiclore-default-20000101')||db.ensureDefaultPerson();
         const b=db.savePerson({...a,name:'G3.1 乙',birth:{...a.birth,time:'18:30'}});
         return db.saveRelationship({a:a.id,b:b.id}).id}""")
-    p.goto(base+'western_web.html?mlPerson=magiclore-default-20000101')
+    p.goto(base+'western_web.html?mlPerson=magiclore-default-20000101',wait_until='commit')
     def tab(label,key):
         item = p.get_by_role('tab',name=label,exact=True)
         if not item.count():
@@ -79,7 +80,7 @@ with sync_playwright() as pw:
             form.get_by_text('上次月返').click()
             assert abs((root()-first).total_seconds())<=1
         photo(key)
-    p.goto(base+'relationship.html?module=western&record='+pair)
+    p.goto(base+'relationship.html?module=western&record='+pair,wait_until='commit')
     p.locator('.pair-wheel svg').wait_for()
     for key,label in [('compositeTransit','组合行运盘'),('davisonSecondary','时空次限盘')]:
         tab(label,key)
@@ -90,16 +91,21 @@ with sync_playwright() as pw:
     # A delayed solar resource must render only the newest profile and year.
     isolated=browser.new_context(service_workers='block')
     late=isolated.new_page()
-    late.goto(base+'index.html')
+    late.set_default_timeout(90000 if args.url else 7500)
+    late.goto(base+'index.html',wait_until='commit')
     late.wait_for_selector('[data-ml-ready]',state='attached')
     other=late.evaluate("""async()=>{const db=await import('./person-store.js'),a=db.getPerson('magiclore-default-20000101');
       return db.savePerson({...a,name:'G31 另一人',birth:{...a.birth,time:'18:30'}}).id}""")
     held=[]
     late.route('**/assets/ephemeris/solar-*.js*',lambda route:held.append(route))
-    late.goto(base+'western_web.html?mlPerson=magiclore-default-20000101')
+    late.goto(base+'western_web.html?mlPerson=magiclore-default-20000101',wait_until='commit')
     solar=late.get_by_role('tab',name='日返盘',exact=True)
-    solar.click()
-    late.wait_for_timeout(250)
+    with late.expect_request("**/assets/ephemeris/solar-*.js*",timeout=60000):
+        solar.click()
+    late.wait_for_function("document.querySelector('.derived-result')?.textContent.includes('校验')")
+    for _ in range(100):
+        if held:break
+        late.wait_for_timeout(25)
     assert len(held)==1
     for person in [other,'magiclore-default-20000101']:
         late.locator('.mc-context select').first.select_option(person)
