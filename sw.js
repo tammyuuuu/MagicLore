@@ -1,6 +1,6 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261212-stageB2-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const VERSION='20261212-stageC-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
 const core=['index.html','mobile.css','typography.css','home.css','assets/home/hero.webp','assets/home/archive.webp','assets/home/notes.webp','assets/home/knowledge.webp','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/apple-touch-icon.png','offline.html'];
 // Optional data packs have their own lifecycle; rotate only release caches here.
 const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
@@ -75,6 +75,8 @@ async function remember(key,response){
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET'||url.origin!==BASE.origin||!url.pathname.startsWith(BASE.pathname))return;
+  // Optional ephemerides have their own verified, content-addressed cache.
+  if(url.pathname.startsWith(BASE.pathname+'assets/ephemeris/'))return;
   // Only static code and assets are cached. Records live separately in localStorage.
   if(!/\.(html|js|css|json|svg|png|webp|webmanifest)$/.test(url.pathname)&&url.pathname!==BASE.pathname)return;
   url.search='';url.hash='';const key=url.pathname===BASE.pathname?new URL('index.html',BASE).href:url.href;

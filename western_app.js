@@ -424,7 +424,8 @@ __define("src/western/points.js",function(exports,__require){
 const {meanApogee,lunarOrbit}=__require("src/western/lunarPoints.js");
 const {normalizeLongitude: norm}=__require("src/vedic/zodiac.js");
 const {julianTimes}=__require("src/vedic/astronomy.js");
-const {houseOf,zodiacOffset}=__require("src/western/calculateWesternChart.js");
+const {aspectOrbs}=__require("src/western/aspectOrbs.js");
+const {PLANETS,houseOf,zodiacOffset}=__require("src/western/calculateWesternChart.js");
 const {classicalConditions}=__require("src/western/classicalNarrative.js");
 
 const cache=new WeakMap();
@@ -447,13 +448,26 @@ function specialPoint(chart,name){
   }
   return points[name];
 }
+// An advisory band, not an error bound. Use the effective (possibly per-chart)
+// orbs and unrounded coordinates. This never inserts extra hits into a matrix.
+function apogeeCaution(longitude,chart,other){
+  const near=.2,labels=[];
+  const gap=x=>Math.abs(norm(x-longitude+180)-180);
+  if(Math.abs(norm(longitude+15)%30-15)<=near)labels.push('星座');
+  if(chart.cusps.some(c=>gap(c)<=near))labels.push('宫头');
+  if(other?.cusps.some(c=>gap(c)<=near))labels.push('对方宫头');
+  const limits=Object.entries(aspectOrbs(chart.input)).filter(([,limit])=>limit>=0);
+  const close=p=>PLANETS.includes(p.name)&&limits.some(([angle,limit])=>Math.abs(Math.abs(gap(p.longitude)-Number(angle))-limit)<=near);
+  if(chart.planets.some(close)||other?.planets.some(close))labels.push('相位容许度');
+  return labels.length?' · 距'+labels.join('、')+'边界约 0.2° 内，请复核。相位仅作临界提示。':'';
+}
 
-Object.assign(exports,{specialPoint});
+Object.assign(exports,{specialPoint,apogeeCaution});
 });
 __define("src/western/wheelSettings.js",function(exports,__require){
 const {DEFAULT_ASPECT_ORBS}=__require("src/western/aspectOrbs.js");
-const {specialPoint}=__require("src/western/points.js");
-const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',NorthNode:'北交点',SouthNode:'南交点',Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月'};
+const {apogeeCaution,specialPoint}=__require("src/western/points.js");
+const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',NorthNode:'北交点',SouthNode:'南交点',Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）'};
 const extras=['Fortune','MeanLilith','TrueLilith'];
 const defaults={lines:true,ASC:true,MC:true};
 const storageKey=typeof document!=='undefined'&&document.body?.classList.contains('pair-workspace')?'magiclore_pair_wheel_v1':'magiclore_wheel_v1';
@@ -461,9 +475,10 @@ const nodeLabels={mean:'平均交点',true:'近似真交点',osculating:'瞬时�
 function displayOptions(){
   try{return {...defaults,...JSON.parse(localStorage.getItem(storageKey))};}catch{return {...defaults};}
 }
-function withPoints(chart){
+function withPoints(chart,other){
   const show=displayOptions();
-  const added=extras.filter(key=>show[key]).map(key=>specialPoint(chart,key)).filter(Boolean);
+  const added=extras.filter(key=>show[key]).map(key=>specialPoint(chart,key)).filter(Boolean).map(p=>
+    p.name==='TrueLilith'?{...p,formula:p.formula+apogeeCaution(p.longitude,chart,other)}:p);
   return added.length?{...chart,planets:chart.planets.concat(added)}:chart;
 }
 const el=(tag,label='')=>Object.assign(document.createElement(tag),{textContent:label});
@@ -487,7 +502,7 @@ function mountDisplay(host,update,options={}){
   if(!options.noHouses)for(const axis of ['ASC','MC','DSC','IC'])choice(axis,axis);
   choice('degrees','星座内度数');if(options.motion)choice('retro','逆行标记');
   choice('rulers','传统守护星');choice('lines','相位线');
-  host.append(el('p','隐藏只影响盘面。相位按行星计算。度数标记显示整度，参数表按显示精度取整，临界位置以未取整计算为准。'+(options.points?'太阳几何高度 ≥ 0° 为昼。福点昼取 ASC + 月 − 日，夜取 ASC + 日 − 月。莉莉丝取平均或瞬时密切轨道远地点，带圆点为瞬时近似值。':'')));
+  host.append(el('p','隐藏只影响盘面。相位按行星计算。度数标记显示整度，参数表按显示精度取整，临界位置以未取整计算为准。'+(options.points?'太阳几何高度 ≥ 0° 为昼。福点昼取 ASC + 月 − 日，夜取 ASC + 日 − 月。莉莉丝取平均或瞬时密切轨道远地点，带圆点为瞬时近似值。0.2° 为边界提醒范围，不是误差上限。':'')));
   return grid;
 }
 function aspectControls(host,settings,onChange){
@@ -550,7 +565,7 @@ const artwork={
 };
 // Fixed symbolic palette; independent of sign placement and aspect colors.
 const tones={Sun:'#a17e2b',Moon:'#8b929f',Mercury:'#777d87',Venus:'#62866c',Mars:'#af646b',Jupiter:'#5c80ae',Saturn:'#555b65',Uranus:'#568f99',Neptune:'#7876ac',Pluto:'#705b87'};
-const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
 function planetSymbol(name,point){if(!artwork[name])return '';const [x,y]=point;return `<g class="western-planet-symbol" data-planet="${name}" role="img" aria-label="${labels[name]}" transform="translate(${x-15} ${y-15}) scale(1.25)" fill="none" stroke="currentColor" style="color:${tones[name]||'var(--ink)'};stroke-width:1.65" stroke-linecap="round" stroke-linejoin="round"><title>${labels[name]}</title>${artwork[name]}</g>`;}
 
 Object.assign(exports,{planetSymbol});
@@ -592,22 +607,25 @@ function aspectMatrix(chart,{natal=null}={}){
  const cells=rows.map((p,i)=>{const details=planetDetails(chart,p.name,{natal});return columns.map((q,j)=>!natal&&j>=i?null:details.aspects.find(a=>a.other===q.name)||null);});
  return {rows,columns,cells,transit:!!natal};
 }
-function classicalTableData(chart){
- const conditions=classicalConditions(chart),{states,by}=conditions;
- const rows=seven.map(name=>{const s=states[name],p=by[name],dignities=s.dignities.map(v=>v==='入庙'?'庙':v==='擢升'?'旺':'三分');if(termRuler(p.longitude)===name)dignities.push('界');if(faceRuler(p.longitude)===name)dignities.push('面');if(s.detriment)dignities.push('失势');if(s.fall)dignities.push('落陷');const delta=norm(by.Sun.longitude-p.longitude);const orientation=name==='Sun'?null:delta<1e-8?'合日':Math.abs(delta-180)<1e-8?'对日':delta<180?'东出':'西入';
- return {name,longitude:p.longitude,house:p.house,ruled:planetDetails(chart,name).ruledHouses,dignities:[...new Set(dignities)],status:[s.sect===true?'得时':s.sect===false?'失时':null,orientation,p.retrograde?'逆行':'顺行',s.solar==='灼伤'?'燃烧':s.solar].filter(Boolean),...mirroredPoints(p.longitude)};});
+function classicalTableData(chart,{geometric=false}={}){
+ const conditions=geometric?null:classicalConditions(chart);
+ const by=conditions?.by??Object.fromEntries(chart.planets.map(p=>[p.name,p]));
+ const states=conditions?.states;
+ const rows=seven.map(name=>{const s=states?.[name],p=by[name],sign=Math.floor(norm(p.longitude)/30);
+ const dignities=s?s.dignities.map(v=>v==='入庙'?'庙':v==='擢升'?'旺':'三分'):[...(rulers[sign]===name?['庙']:[]),...(exalt[name]===sign?['旺']:[])];if(termRuler(p.longitude)===name)dignities.push('界');if(faceRuler(p.longitude)===name)dignities.push('面');if(s?.detriment??rulers[(sign+6)%12]===name)dignities.push('失势');if(s?.fall??exalt[name]===(sign+6)%12)dignities.push('落陷');const delta=norm(by.Sun.longitude-p.longitude);const orientation=name==='Sun'?null:delta<1e-8?'合日':Math.abs(delta-180)<1e-8?'对日':delta<180?'东出':'西入';
+ return {name,longitude:p.longitude,house:p.house,ruled:planetDetails(chart,name).ruledHouses,dignities:[...new Set(dignities)],status:[s?.sect===true?'得时':s?.sect===false?'失时':null,s?orientation:null,typeof p.retrograde==='boolean'?(p.retrograde?'逆行':'顺行'):null,s?.solar==='灼伤'?'燃烧':s?.solar].filter(Boolean),...mirroredPoints(p.longitude)};});
  const received=(guest,host)=>{const sign=Math.floor(norm(guest.longitude)/30);return rulers[sign]===host.name?'庙':exalt[host.name]===sign?'旺':null;};
  const mutual=[],receptions=[];
  for(let i=0;i<seven.length;i++)for(let j=i+1;j<seven.length;j++){const a=by[seven[i]],b=by[seven[j]],ab=received(a,b),ba=received(b,a);if(ab&&ba)mutual.push({a:a.name,b:b.name,ab,ba});else if(ab)receptions.push({host:b.name,guest:a.name,by:ab});else if(ba)receptions.push({host:a.name,guest:b.name,by:ba});}
- return {rows,mutual,receptions,day:conditions.day};
+ return {rows,mutual,receptions,day:conditions?.day??null};
 }
-function chartDataHTML(chart,{natal=null}={}){
+function chartDataHTML(chart,{natal=null,geometric=false}={}){
  if(chart.input.astrologyMode!=='classical'){
  const m=aspectMatrix(chart,{natal}),glyph={0:'☌',60:'⚹',90:'□',120:'△',180:'☍'},colors={0:'#a58b59',60:'#6d9079',90:'#b36d78',120:'#6b8fb8',180:'#ac6581'};
  return `<div class="wv-matrix"><div class="wv-frame"><table aria-label="${m.transit?'行运与本命':'主要'}相位矩阵"><thead><tr><th>${m.transit?'运／命':''}</th>${m.columns.map(p=>`<th scope="col">${icon(p.name)}</th>`).join('')}</tr></thead><tbody>${m.rows.map((p,i)=>`<tr><th scope="row">${icon(p.name)}</th>${m.columns.map((q,j)=>{const a=m.cells[i][j];return `<td ${!m.transit&&j>i?'class="wv-unused"':''}>${!m.transit&&j===i?icon(p.name):a?`<button type="button" class="wv-aspect-hit" aria-pressed="false" aria-label="${m.transit?'行运':''}${names[p.name]}与${m.transit?'本命':''}${names[q.name]} · ${a.label}（${a.angle}°），偏差 ${a.orb.toFixed(2)}°，容许度 ${a.limit}°"><span class="wv-aspect-mark" style="color:${colors[a.angle]}">${glyph[a.angle]}</span><small>${a.orb.toFixed(1)}°</small><span class="wv-sr">${names[p.name]}${a.label}${names[q.name]}，偏差${a.orb.toFixed(2)}度，容许度${a.limit}度</span></button>`:''}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div><p class="wv-note">${m.transit?'行运行星 × 本命行星 · ':''}格内数字为相位偏差</p></div>`;
  }
- const d=classicalTableData(chart);
- return `<div class="wv-classical"><div class="wv-frame"><table aria-label="古典行星状态表"><colgroup><col style="width:10%"><col style="width:24%"><col style="width:8%"><col style="width:10%"><col style="width:22%"><col style="width:26%"></colgroup><thead><tr>${['行星','落座','落宫','主宰','尊贵','特殊状态'].map(s=>`<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${d.rows.map(p=>`<tr><th scope="row">${icon(p.name)}</th><td class="wv-position">${positionHTML(p.longitude)}</td><td>${p.house}</td><td>${p.ruled.join(',')||'—'}</td><td>${p.dignities.map(v=>`<span class="wv-state-tag">${v}</span>`).join(' ')||'—'}</td><td>${p.status.map(v=>`<span class="wv-state-tag">${v}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div><p class="wv-note">${d.day?'昼盘':'夜盘'} · 埃及界 · 迦勒底面</p><section class="wv-links"><h4>互容</h4><p>${d.mutual.map(p=>`${names[p.a]} ↔ ${names[p.b]}（${p.ab}／${p.ba}）`).join('；')||'无'}</p><h4>接纳</h4><p>${d.receptions.map(p=>`${names[p.host]}接纳${names[p.guest]}（${p.by}）`).join('；')||'无'}</p><h4>映点 / 反映点</h4><div class="wv-mirrors">${d.rows.map(p=>`<div><span>${names[p.name]}</span><span>${shortPosition(p.antiscion)}</span><span>${shortPosition(p.contraAntiscion)}</span></div>`).join('')}</div></section></div>`;
+ const d=classicalTableData(chart,{geometric});
+ return `<div class="wv-classical"><div class="wv-frame"><table aria-label="古典行星状态表"><colgroup><col style="width:10%"><col style="width:24%"><col style="width:8%"><col style="width:10%"><col style="width:22%"><col style="width:26%"></colgroup><thead><tr>${['行星','落座','落宫','主宰','尊贵','特殊状态'].map(s=>`<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${d.rows.map(p=>`<tr><th scope="row">${icon(p.name)}</th><td class="wv-position">${positionHTML(p.longitude)}</td><td>${p.house}</td><td>${p.ruled.join(',')||'—'}</td><td>${p.dignities.map(v=>`<span class="wv-state-tag">${v}</span>`).join(' ')||'—'}</td><td>${p.status.map(v=>`<span class="wv-state-tag">${v}</span>`).join(' ')||'—'}</td></tr>`).join('')}</tbody></table></div><p class="wv-note">${d.day===null?'按派生位置列示，昼夜及得时不适用':d.day?'昼盘':'夜盘'} · 埃及界 · 迦勒底面</p><section class="wv-links"><h4>互容</h4><p>${d.mutual.map(p=>`${names[p.a]} ↔ ${names[p.b]}（${p.ab}／${p.ba}）`).join('；')||'无'}</p><h4>接纳</h4><p>${d.receptions.map(p=>`${names[p.host]}接纳${names[p.guest]}（${p.by}）`).join('；')||'无'}</p><h4>映点 / 反映点</h4><div class="wv-mirrors">${d.rows.map(p=>`<div><span>${names[p.name]}</span><span>${shortPosition(p.antiscion)}</span><span>${shortPosition(p.contraAntiscion)}</span></div>`).join('')}</div></section></div>`;
 }
 
 Object.assign(exports,{termRuler,faceRuler,mirroredPoints,shortPosition,aspectMatrix,classicalTableData,chartDataHTML});
@@ -1069,9 +1087,10 @@ const names=labels;
 const glyphs={Sun:'☉',Moon:'☽',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'♅',Neptune:'♆',Pluto:'♇'};
 const signs=['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'];
 const zodiac=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
-function wheel(c,natalOverlay=null,comparison=null) {
+const modernPlanets=new Set(['Uranus','Neptune','Pluto']);
+function wheel(c,natalOverlay=null,comparison=null,{classical=false}={}) {
   const show=displayOptions(),annotated=show.degrees||show.retro;
-  const visible=name=>show[name]??!!glyphs[name];
+  const visible=name=>(!classical||!modernPlanets.has(name))&&(show[name]??!!glyphs[name]);
   const extra=['NorthNode','SouthNode','Fortune','MeanLilith','TrueLilith'];
   const rulers=['♂','♀','☿','☽','☉','☿','♀','♂','♃','♄','♄','♃'];
   const size=638,center=310,aspectRadius=165;

@@ -1,3 +1,4 @@
+import {loadSolarTable} from './solarTable.js';
 import {resolveWallTime,offsetSeconds} from '../../profile-time.js';
 import {showSingle,showPair} from './derivedView.js';
 import {singleDerived} from '../../chart-navigation.js';
@@ -71,7 +72,7 @@ export function mountSingle(host,kind,person,birthInput){
     select.value=values.nodeType||window.magiccatAstrology.getInput().nodeType||'mean';wrap.append(select);form.append(wrap);
   }
   if(!fixed){
-    if(isReturn)field('year','返照周年','number',{min:'1800',max:'2100'});
+    if(isReturn)field('year','返照周年（出生地日期）','number',{min:'1800',max:'2100'});
     else{field('date',kind==='lunar'?'搜索起始日期（取下次月返）':'目标日期','date');field('time','当地时间','time',{step:'1'});}
     if(usesPlace){field('place',kind==='sky'?'天象地点':'返照地','text');field('latitude','纬度（北为正）','number',{min:'-89',max:'89',step:'any'});field('longitude','经度（东为正）','number',{min:'-180',max:'180',step:'any'});}
     field('zone',isReturn?'返照地时区':'目标时区','text',{placeholder:'Asia/Shanghai 或 +08:00'});
@@ -80,9 +81,11 @@ export function mountSingle(host,kind,person,birthInput){
   if(!fixed||form.elements.nodeType){
     const submit=document.createElement('button');submit.textContent='计算'+heading.textContent;form.append(submit);
   }else form.hidden=true;
-  function save(){localStorage.setItem(key,JSON.stringify(saved));}
+  function save(){try{localStorage.setItem(key,JSON.stringify(saved));}catch{desc.textContent='页面设置未能保存，本次仍可计算。';}}
   function remember(){saved.fields=Object.fromEntries(new FormData(form));save();}
-  function calculate(){
+  let revision=0;
+  async function calculate(){
+    const ticket=++revision;
     remember();out.replaceChildren();
     try{
       const f=saved.fields,place={place:f.place?.trim(),latitude:f.latitude,longitude:f.longitude};
@@ -90,7 +93,21 @@ export function mountSingle(host,kind,person,birthInput){
       if(isReturn){if(!f.zone.trim())throw Error('请填写返照地时区。');wallFields(new Date(),f.zone.trim());}
       const input=birthInput();
       if(f.nodeType)input.nodeType=f.nodeType;
-      showSingle(out,kind,input,{place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
+      let solarLongitude;
+      if(isReturn){
+        out.textContent='正在校验日返太阳星历…';
+        try{solarLongitude=await loadSolarTable();}
+        catch{
+          if(ticket!==revision||!out.isConnected)return;
+          out.textContent=!globalThis.crypto?.subtle?'当前环境不支持星历校验，请改用 HTTPS 或本地预览。':'日返太阳表未能加载或校验失败。请联网重试，本地预览请检查资源文件。';
+          const retry=document.createElement('button');
+          retry.textContent='重试';retry.type='button';retry.onclick=calculate;out.append(retry);
+          return;
+        }
+        if(ticket!==revision||!out.isConnected)return;
+        out.replaceChildren();
+      }
+      showSingle(out,kind,input,{solarLongitude,place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
       for(const [i,detail] of [...out.querySelectorAll('details')].entries())if(saved.open?.[i]!==undefined)detail.open=!!saved.open[i];
     }catch(e){out.textContent=e.message;}
   }
@@ -112,7 +129,7 @@ export function mountSingle(host,kind,person,birthInput){
           Object.assign(form.elements.place,{value:r.path});form.elements.latitude.value=r.lat;form.elements.longitude.value=r.lng;
           form.elements.zone.value=({'71':'Asia/Taipei','81':'Asia/Hong_Kong','82':'Asia/Macau'})[r.id.slice(0,2)]||'Asia/Shanghai';
           if(form.elements.fold)form.elements.fold.value='';
-          choices.hidden=true;remember();out.replaceChildren();
+          choices.hidden=true;revision++;remember();out.replaceChildren();
         };
       }catch(e){out.textContent=e.message;}finally{find.disabled=false;}
     };
@@ -131,6 +148,7 @@ export function mountSingle(host,kind,person,birthInput){
     }catch(e){out.textContent=e.message;}};
   }
   form.oninput=()=>{
+    revision++;
     if(kind==='firdaria')delete saved.open;
     remember();out.replaceChildren();
   };

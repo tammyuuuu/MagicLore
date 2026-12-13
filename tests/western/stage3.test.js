@@ -1,3 +1,4 @@
+import {sunAt} from './solarFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -64,7 +65,7 @@ test('solar return axes at Swiss crossing vs axes at product crossing',()=>{
   }))];
   for(const {birth,year,place,r} of samples){
     const atSwiss=chartAtInstant(new Date(Math.round(chartTime(r.jd))),place);
-    const solved=solarReturn(birth,year,place);
+    const solved=solarReturn(birth,year,place,sunAt);
     const diff=c=>errors([c.asc,c.mc,...c.cusps],[r.asc,r.mc,...r.cusps]);
     console.log('RETURN AXES',year,diff(atSwiss),diff(solved));assert.ok(diff(atSwiss)<0.015&&diff(solved)<0.3);
   }

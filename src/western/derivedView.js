@@ -6,7 +6,7 @@ import {wheel,names,signs} from './wheel.js';
 import {shortPosition} from './chartViews.js';
 import {calculateWesternChart,chartAtInstant,positionsAt,westernUtc} from './calculateWesternChart.js';
 import {compareCharts} from './synastry.js';
-import {composite,davison,secondary,tertiary,solarReturn,lunarReturn,solarArc,relationshipProgression} from './derivedCharts.js';
+import {composite,davison,secondary,tertiary,solarFrame,solarReturn,lunarReturn,solarArc,relationshipProgression} from './derivedCharts.js';
 
 const cache=new Map();
 function memo(key,calculate){
@@ -33,14 +33,15 @@ function table(headers,rows){
 export function renderDerived(host,kind,source,meta,options={}){
   host.replaceChildren();
   const points=['天象盘','日返盘','月返盘'].includes(kind);
-  const chart=chartOptions(kind,points?withPoints(source):source);
+  const configured=chartOptions(kind,source);
+  const chart=points?withPoints(configured):configured;
   const inner=options.transitBase;
   const crossTransit=inner?compareCharts(inner,chart,chart.input):null;
   if(options.caption)host.append(element('p',options.caption));
   const convention=document.createElement('details');
   convention.className='ws-convention';
   convention.append(element('summary','排盘说明'),element('p',meta));
-  if(kind==='日返盘')convention.append(element('p','返照时刻为星历计算值。求根残差仅表示本星历内的吻合程度。参考样本中时刻差可达约 40 秒，宫头差约 0.23°，临界位置请复核。'));
+  if(kind==='日返盘')convention.append(element('p','周年按档案出生地公历日期定位，时刻可能跨年。出生与返照太阳均用 JPL Horizons DE441 地心视黄经，四天采样、局部十二点插值。只支持 1800–2100 年，不外推。求根残差不代表外部精度。未来闰秒未知，远期样例与 Swiss 相差约 20 秒，高纬度宫头尤其敏感。'));
   const drawing=document.createElement('div');drawing.className='derived-wheel';host.append(drawing);
   const selected=element('p','');selected.setAttribute('role','status');host.append(selected);
   function redraw(classical=false){
@@ -64,7 +65,7 @@ export function renderDerived(host,kind,source,meta,options={}){
   detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[])],chart.planets.map(p=>[
     names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':''),
     ...((options.positions||inner)?[shortPosition((options.positions||inner).planets.find(q=>q.name===p.name).longitude)]:[]),
-    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.retrograde==null?'—':p.retrograde?'逆行':'顺行']:[])
+    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[])
   ])));
   if(!chart.noHouses)detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
   const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&!p.formula);
@@ -227,7 +228,7 @@ export function showSingle(host,kind,birth,params){
     if(kind==='tertiary')return tertiary(birth,instant);
     if(kind==='solarArc')return solarArc(birth,instant,base(birth));
     if(kind==='lunar')return lunarReturn(birth,instant,place);
-    return solarReturn(birth,year,place);
+    return solarReturn(birth,year,place,params.solarLongitude);
   });
   const titles={sky:'天象盘',secondary:'次限盘',solar:'日返盘',tertiary:'三限盘',lunar:'月返盘',solarArc:'日弧盘'};
   let notes;
@@ -235,5 +236,5 @@ export function showSingle(host,kind,birth,params){
   else if(kind==='solarArc')notes='目标 '+instant.toISOString()+' · 次限太阳星历日 '+chart.epoch+' · 真太阳弧 '+chart.arc.toFixed(6)+'° · 本命四轴、宫头及星体同弧推进';
   else if(kind==='secondary'||kind==='tertiary')notes='目标 '+instant.toISOString()+' · 推运星历日 '+chart.utc+' · 出生地 '+birth.place+' · 每 '+(kind==='secondary'?'365.2422':'27.321661')+' 日推一日 · Naibod ARMC '+chart.armc.toFixed(5)+'°';
   else notes=(kind==='lunar'?'自 '+instant.toISOString()+' 起首次月返':year+' 年周年')+' · 返照地 '+place.place+' · '+chart.utc.slice(0,19)+'Z · 当地 '+localTime(new Date(chart.utc))+' · 求根黄经残差 '+Math.abs(chart.residual).toFixed(8)+'°';
-  renderDerived(host,titles[kind],chart,notes+' · 回归黄道／'+chart.input.system,kind==='sky'?{}:{natal:base(birth)});
+  renderDerived(host,titles[kind],chart,notes+' · 回归黄道／'+chart.input.system,kind==='sky'?{}:{natal:kind==='solar'?solarFrame(base(birth),chart.natalSun):base(birth)});
 }

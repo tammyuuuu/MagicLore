@@ -183,22 +183,23 @@ async function renderAnalysis(host,getInput,run){
   if(['spouse','koota'].includes(view.topic))choice(form,'传统婚配角色',[['','请选择'],['a',names[0]+' 为新娘，B 为新郎'],['b',names[1]+' 为新娘，A 为新郎']],context.bride,value=>{context.bride=value;remember();render();});
   if(view.topic==='koota'&&!context.bride){output.textContent='请选择角色后查看八项分值。';return;}
   const today=new Date().toISOString().slice(0,10);
-  const options={names,scene:context.scene,bride:context.bride==='a'?0:context.bride==='b'?1:null,year:view.year??Number(today.slice(0,4)),date:view.date??today};
-  if(view.topic==='luck'||view.topic==='dasha'){
-    const annual=view.topic==='luck',key=annual?'year':'date',label=document.createElement('label'),input=document.createElement('input');
-    label.textContent=annual?'分析年度（立春起）':'查询日期（UTC 零时）';
-    Object.assign(input,{type:annual?'number':'date',value:String(options[key]),required:true});
-    if(annual)Object.assign(input,{min:'1901',max:'2100',step:'1'});
-    input.onchange=()=>{if(!input.checkValidity()){output.textContent='请填写有效的查询时期。';return;}view[key]=annual?Number(input.value):input.value;remember();render();};
+  const options={names,scene:context.scene,bride:context.bride==='a'?0:context.bride==='b'?1:null,date:view.date??today};
+  if(system==='vedic')choice(form,'双方岁差',[['lahiri','Lahiri'],['pushya_paksha','Pushya-paksha']],view.ayanamsaMode||'lahiri',value=>{view.ayanamsaMode=value;remember();render();});
+  if(view.topic==='dasha'){
+    const label=document.createElement('label'),input=document.createElement('input');
+    label.textContent='查询日期（UTC 零时）';
+    Object.assign(input,{type:'date',value:options.date,required:true});
+    input.onchange=()=>{if(!input.checkValidity()){output.textContent='请填写有效的查询时期。';return;}view.date=input.value;remember();render();};
     label.append(input);form.append(label);
   }
   const inputs=[getInput('a',system),getInput('b',system)];
-  if(view.topic==='luck'&&inputs.some(p=>Number(p.date.slice(0,4))>options.year)){output.textContent='请选择双方出生年份之后或当年的立春年度。';return;}
+  if(system==='vedic')for(const p of inputs)p.ayanamsaMode=view.ayanamsaMode||'lahiri';
   output.textContent='正在计算双方命盘…';
   const deps=system==='vedic'?['vendor/astronomy-engine.min.js']:location.protocol==='file:'?['bazi_app.js']:[];
   await dependencies([...deps,'relationship-'+system+'.js']);if(run!==sequence)return;
   const api=system==='bazi'?globalThis.MagicLorePairBazi:globalThis.MagicLorePairVedic;
   const charts=await Promise.all(inputs.map(p=>api.snapshot(p)));if(run!==sequence)return;
+  if(view.topic==='luck')return api.mountLuck(form,output,charts,options,view,remember);
   output.replaceChildren();api.render(output,view.topic,charts,options);
   const convention=output.querySelector('.ws-convention');
   if(convention)output.append(convention);

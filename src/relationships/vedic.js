@@ -8,7 +8,7 @@ import {RASHI_METADATA} from '../vedic/metadata/rashis.js';
 import {ashtakoota,countFrom} from './koota.js';
 import {cached,element,info,section,table,convention} from './presentation.js';
 
-export const snapshot=cached(input=>calculateVedicChart(input,{ayanamsaMode:'lahiri',nodeType:'true'}));
+export const snapshot=cached(input=>calculateVedicChart(input,{ayanamsaMode:input.ayanamsaMode||'lahiri',nodeType:'true'}));
 const divisional=new WeakMap();
 const ninth=chart=>{if(!divisional.has(chart))divisional.set(chart,calculateNavamsa(chart));return divisional.get(chart);};
 const planet=(chart,name)=>chart.grahas.find(p=>p.name===name);
@@ -26,7 +26,7 @@ export function crossAspects(source,target){
 export const activeDasha=(chart,time)=>time>=chart.utc?chart.dasha.timeline.find(r=>time>=r.start&&time<r.end):null;
 export function render(host,topic,pair,options){
  const {names}=options,moons=pair.map(c=>planet(c,'Moon'));
- convention(host,'恒星黄道 · Lahiri 岁差 · 整宫制 · 近似真交点。');
+ convention(host,'恒星黄道 · '+pair[0].ayanamsaLabel+' 岁差 · 整宫制 · 近似真交点。'+(pair[0].ayanamsaMode==='pushya_paksha'?'巨蟹座 δ 星几何位置按日期平黄道锚定恒星巨蟹座 16°。双方各按出生历元计算，D9 从各自 D1 推导。':''));
  if(topic==='d1'||topic==='d9'){
    const charts=topic==='d1'?pair:pair.map(ninth),grid=element('div');grid.className='pair-vargas';host.append(grid);
    charts.forEach((c,i)=>{

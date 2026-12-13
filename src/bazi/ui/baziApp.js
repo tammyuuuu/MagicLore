@@ -1,3 +1,4 @@
+import {mountTiming,annualAt,spring} from './luckTiming.js';
 import './patternBridge.js';
 import { calculateBaziWithPatterns as calculateBazi } from '../services/analyzeBazi.js';
 import { STEM_BY_NAME, BRANCH_BY_NAME } from '../data/fundamentals.js';
@@ -7,6 +8,10 @@ import { getSexagenary } from '../data/sexagenary.js';
 import lunar from 'lunar-javascript';
 import {baziSnapshot} from '../../relationships/baziSnapshot.js';
 globalThis.MagicLoreBaziSnapshot=baziSnapshot;
+globalThis.MagicLoreAnnualTime=ms=>{
+  const cut=spring(new Date(ms).getUTCFullYear());
+  return {...annualAt(ms,cut),cut};
+};
 if(typeof document!=='undefined'&&document.getElementById('form'))mountBazi();
 function mountBazi(){
 const import_lunar_javascript={default:lunar};
@@ -92,7 +97,8 @@ const import_lunar_javascript={default:lunar};
     if(!window.renderBaziPlate)$("chart").innerHTML = `<thead><tr><th></th>${order.map((k) => `<th>${labels[k]}</th>`).join("")}</tr></thead><tbody>${row("\u5341\u795E", (p, k) => k === "day" ? "<em>\u65E5\u4E3B</em>" : esc(p.tenGod))}${row("\u5929\u5E72", (p) => `<strong class="stem element-${p.stemAttributes.element}">${p.stem}</strong><small>${p.stemAttributes.polarity}${p.stemAttributes.element}</small>`)}${row("\u5730\u652F", (p) => `<strong class="branch element-${p.branchAttributes.element}">${p.branch}</strong><small>${p.branchAttributes.polarity}${p.branchAttributes.element}</small>`)}${row("\u85CF\u5E72", (p) => p.hiddenStems.map((x) => `<span class="element-${x.element}">${x.stem}</span><small>${x.tenGod}</small>`).join("<br>"))}${row("\u7EB3\u97F3", (p) => esc(p.nayin))}</tbody>`;
     const ours = order.map((k) => r.calculatedResult[k].name).join(" / "), ref = order.map((k) => r.referenceResult.pillars[k]).join(" / ");
     $("compare").innerHTML = `<div><b>\u672C\u9879\u76EE\u7ED3\u679C</b><span>${ours}</span></div><div><b>lunar-javascript \u5BF9\u7167</b><span>${ref}</span></div><p class="${r.differences.length ? "bad" : "good"}">${r.differences.length ? "\u26A0 " + r.differences.map((d) => `${labels[d.pillar]}\uFF1A${d.calculated} \u2260 ${d.reference}`).join("\uFF1B") : "\u2713 \u56DB\u67F1\u4E00\u81F4"}</p>`;
-    $("luck").innerHTML = `<p>\u987A\u9006\uFF1A${r.luckCycles.direction === "forward" ? "\u987A\u6392" : "\u9006\u6392"}\u3000\u8D77\u8FD0\u7EA6 ${r.luckCycles.startAgeYears.toFixed(2)} \u5C81\u3000\u8D77\u8FD0\u65E5\u671F ${r.luckCycles.startDate.slice(0, 10)}\u3000<mark>\u5F85\u4EBA\u5DE5\u9A8C\u8BC1</mark></p><div class="luck-row">${r.luckCycles.cycles.map((x) => `<div><strong>${x.pillar}</strong><span>${x.ageStart.toFixed(1)}\u2013${x.ageEnd.toFixed(1)} \u5C81</span><small>${x.startYear}\u2013${x.endYear}</small></div>`).join("")}</div>`;
+    $("luck").innerHTML = `<p>\u987A\u9006\uFF1A${r.luckCycles.direction === "forward" ? "\u987A\u6392" : "\u9006\u6392"}\u3000\u8D77\u8FD0\u7EA6 ${r.luckCycles.startAgeYears.toFixed(2)} \u5C81\u3000\u8D77\u8FD0\u65E5\u671F ${r.luckCycles.startDate.slice(0,23).replace("T"," ")} UTC\u3000<mark>\u5F85\u4EBA\u5DE5\u9A8C\u8BC1</mark></p><div class="luck-row">${r.luckCycles.cycles.map((x) => `<div><strong>${x.pillar}</strong><span>${x.ageStart.toFixed(1)}\u2013${x.ageEnd.toFixed(1)} \u5C81</span><small>${x.startYear}\u2013${x.endYear}</small></div>`).join("")}</div>`;
+    mountTiming($("luck"),r);
     $("debug").innerHTML = r.audit.map((x, i) => `<details ${i < 2 ? "open" : ""}><summary>${i + 1}. ${esc(x.stage)}\uFF1A${esc(x.output)}</summary><p><b>\u8F93\u5165\uFF1A</b>${esc(x.input || "\u2014")}</p><p><b>\u89C4\u5219\uFF1A</b>${esc(x.rule)}</p><pre>${esc(JSON.stringify(x.details || {}, null, 2))}</pre></details>`).join("");
   }
   var baziForm = $("form");

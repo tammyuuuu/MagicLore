@@ -1,6 +1,6 @@
 import {getTenGod} from '../bazi/rules/tenGods.js';
 import {STEM_BY_NAME,BRANCH_BY_NAME,ELEMENTS} from '../bazi/data/fundamentals.js';
-import {SEXAGENARY_CYCLE} from '../bazi/data/sexagenary.js';
+import {activeCycle,formatInstant,rangeLabel,overlaps,queryTime} from './periods.js';
 import {BRANCH_CLASH,BRANCH_JOIN,STEM_JOIN,HARM,BREAK,TRIPLES,paired} from '../bazi/rules/interactions.js';
 import {generates,controls} from '../bazi/rules/judgmentFacts.js';
 import {info,convention,section,table,cached} from './presentation.js';
@@ -8,16 +8,53 @@ import {info,convention,section,table,cached} from './presentation.js';
 const keys=['year','month','day','hour'],labels=['年柱','月柱','日柱','时柱'];
 let worker,sequence=0;
 const pending=new Map();
-function getSnapshot(input){
-  if(location.protocol==='file:')return globalThis.MagicLoreBaziSnapshot(input);
+function request(input,queryMs){
+  if(location.protocol==='file:')return queryMs===undefined?globalThis.MagicLoreBaziSnapshot(input):globalThis.MagicLoreAnnualTime(queryMs);
   if(!worker){
     worker=new Worker('pair-bazi-worker.js');
     worker.onmessage=({data})=>{const item=pending.get(data.id);if(!item)return;pending.delete(data.id);if(data.error)item.reject(Error(data.error));else item.resolve(data.chart);};
     worker.onerror=()=>{for(const p of pending.values())p.reject(Error('八字计算资源未能加载，请重试。'));pending.clear();worker.terminate();worker=null;};
   }
-  return new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({id,input});});
+  return new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});worker.postMessage({id,input,queryMs});});
 }
-export const snapshot=cached(getSnapshot);
+export const snapshot=cached(input=>request(input));
+
+export async function mountLuck(form,host,pair,options,view,remember){
+  // Restore the old annual selection at the start of its actual 立春 year.
+  const legacy=!view.date&&Number.isInteger(view.year);
+  const now=legacy?new Date((await request(undefined,Date.UTC(view.year,0,1))).cut).toISOString():new Date().toISOString();
+  if(!host.isConnected)return;
+  const label=(title,type,value)=>{
+    const wrap=document.createElement('label'),input=document.createElement('input');
+    wrap.textContent=title;
+    Object.assign(input,{type,value,required:true});
+    wrap.append(input);form.append(wrap);
+    return input;
+  };
+  const date=label('查询日期（UTC）','date',view.date||now.slice(0,10));
+  const time=label('时间（UTC）','text',view.time||now.slice(11,legacy?23:19));
+  time.maxLength=12;
+  const button=document.createElement('button');
+  button.type='button';button.textContent='查询';form.append(button);
+  let revision=0;
+  async function calculate(){
+    const ticket=++revision;
+    try{
+      const ms=queryTime(date.value,time.value);
+      if(pair.some(p=>ms<Date.parse(p.utc)))throw Error('请选择双方出生之后的时刻。');
+      host.textContent='正在核对立春时刻…';
+      const annual=await request(undefined,ms);
+      if(ticket!==revision||!host.isConnected)return;
+      Object.assign(view,{date:date.value,time:time.value});remember();
+      host.replaceChildren();
+      render(host,'luck',pair,{...options,ms,annual});
+      host.append(host.querySelector('.ws-convention'));
+    }catch(e){if(ticket===revision)host.textContent=e.message;}
+  }
+  date.oninput=time.oninput=()=>{revision++;host.textContent='请点击查询更新结果。';};
+  button.onclick=calculate;
+  return calculate();
+}
 export function branchLinks(a,b){
   const hits=[];
   for(const [list,label] of [[BRANCH_JOIN,'六合'],[BRANCH_CLASH,'冲'],[HARM,'害'],[BREAK,'破'],[['子卯'],'刑'],[['寅巳','巳申','寅申','丑未','未戌','丑戌'],'三刑之一对']])if(paired(list,a,b))hits.push(label);
@@ -47,7 +84,6 @@ export function crossSets(a,b){
   return matches;
 }
 const list=items=>items.join('、')||'—';
-const cycleAt=(person,year)=>person.cycles.find(c=>c.startYear<=year&&year<=c.endYear);
 const elementOf=p=>[STEM_BY_NAME[p.stem].element,BRANCH_BY_NAME[p.branch].element];
 const godNotes={比肩:'同类分工',劫财:'资源分配',食神:'表达与照应',伤官:'表达与反馈',正财:'日常资源',偏财:'灵活调度',正官:'约定与责任',七杀:'压力与边界',正印:'支持与学习',偏印:'思路与支持'};
 export function render(host,topic,[a,b],options){
@@ -91,16 +127,26 @@ export function render(host,topic,[a,b],options){
       if(!rows.length)info(host,'四柱透藏中未见该组星。');
     }
   }else if(topic==='luck'){
-    const year=options.year,annual=SEXAGENARY_CYCLE[(year-4)%60].name;
-    info(host,year+' 立春年度 · 流年 '+annual+'。交运年按个人核心的年度表；交运年内的具体日期不在此表细分。');
-    const cycles=pair.map(c=>cycleAt(c,year));
+    const {ms,annual:{year,pillar:annual,cut}}=options;
+    info(host,year+' 立春年度 · 流年 '+annual+'。查询当年的立春为 '+formatInstant(cut)+' UTC。');
+    convention(host,'交运沿用个人核心起运时刻，十年按 UTC 周年递进。以下区间均为 UTC，含起始、不含结束。流年按立春瞬间切换，与交运无关。');
+    const cycles=pair.map(c=>activeCycle(c.cycles,ms));
     for(const [i,c] of pair.entries()){
       const cycle=cycles[i],other=pair[1-i].pillars.day;
       const rows=[['流年',annual]];
-      if(cycle)rows.unshift(['大运 '+cycle.startYear+'–'+cycle.endYear,cycle.pillar]);
+      if(cycle)rows.unshift(['大运',cycle.pillar]);
       section(host,names[i]+' · '+(c.direction==='forward'?'顺排':'逆排'),['时期','干支','对本方日主','与对方日柱 '+other.name],rows.map(([period,p])=>[period,p,getTenGod(c.pillars.day.stem,p[0]),list([...stemLinks(p[0],other.stem),...branchLinks(p[1],other.branch)])]));
-      if(!cycle)info(host,'此年在该方个人大运年表范围之外。');
+      info(host,'首次交运 '+formatInstant(c.cycles[0].start)+' UTC。'+(cycle?'当前大运 '+rangeLabel(cycle):ms<c.cycles[0].start?'尚未交运。':'超出八步大运范围。'));
     }
-    if(cycles.every(Boolean)){const [x,y]=cycles.map(c=>c.pillar);info(host,'双方同期大运 '+x+' 与 '+y+'，对应 '+list([...stemLinks(x[0],y[0]),...branchLinks(x[1],y[1])])+'。');}
+    const spans=overlaps(a.cycles,b.cycles),span=activeCycle(spans,ms);
+    if(span){
+      const {a:x,b:y}=span;
+      info(host,'双方同期大运 '+x+' 与 '+y+'，对应 '+list([...stemLinks(x[0],y[0]),...branchLinks(x[1],y[1])])+'。重叠区间 '+rangeLabel(span)+' UTC。');
+    }else info(host,'查询时刻没有双方同时在运的已知区间。');
+    const all=document.createElement('details');
+    all.innerHTML='<summary>全部大运及重叠区间（UTC）</summary>';
+    pair.forEach((c,i)=>section(all,names[i],['大运','开始','结束'],c.cycles.map(x=>[x.pillar,formatInstant(x.start),formatInstant(x.end)])));
+    if(spans.length)section(all,'重叠区间',['A','B','开始','结束'],spans.map(x=>[x.a,x.b,formatInstant(x.start),formatInstant(x.end)]));
+    host.append(all);
   }
 }

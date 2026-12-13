@@ -1,3 +1,4 @@
+import {timedCycles} from '../bazi/ui/luckTiming.js';
 import {calculateBaziWithPatterns} from '../bazi/services/analyzeBazi.js';
 
 // Share the existing single-person service. Keep its audit graph and month timelines in the worker.
@@ -8,5 +9,5 @@ export function baziSnapshot(input){
   return {pillars:result.calculatedResult,utc:result.normalizedTime.utcInstant,
     month:j.facts.monthBranch,strength:j.strength.level||'待定',favorable:p.favorable,avoid:p.avoid,ready:p.ready,reasons:p.reasons,
     direction:result.luckCycles.direction,startDate:result.luckCycles.startDate,
-    cycles:result.luckCycles.cycles.map(({pillar,startYear,endYear})=>({pillar,startYear,endYear}))};
+    cycles:timedCycles(result.luckCycles)};
 }

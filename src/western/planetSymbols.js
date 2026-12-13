@@ -18,5 +18,5 @@ const artwork={
 };
 // Fixed symbolic palette; independent of sign placement and aspect colors.
 const tones={Sun:'#a17e2b',Moon:'#8b929f',Mercury:'#777d87',Venus:'#62866c',Mars:'#af646b',Jupiter:'#5c80ae',Saturn:'#555b65',Uranus:'#568f99',Neptune:'#7876ac',Pluto:'#705b87'};
-const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
+const labels={Fortune:'福点',MeanLilith:'平均黑月',TrueLilith:'瞬时黑月（近似）',NorthNode:'北交点',SouthNode:'南交点',Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星'};
 export function planetSymbol(name,point){if(!artwork[name])return '';const [x,y]=point;return `<g class="western-planet-symbol" data-planet="${name}" role="img" aria-label="${labels[name]}" transform="translate(${x-15} ${y-15}) scale(1.25)" fill="none" stroke="currentColor" style="color:${tones[name]||'var(--ink)'};stroke-width:1.65" stroke-linecap="round" stroke-linejoin="round"><title>${labels[name]}</title>${artwork[name]}</g>`;}

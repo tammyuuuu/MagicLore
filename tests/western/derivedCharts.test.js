@@ -1,3 +1,4 @@
+import {sunAt} from './solarFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,7 +10,7 @@ const b={date:'1990-06-15',time:'18:20',offset:'+00:00',latitude:51.4779,longitu
 const target=new Date('2026-07-01T12:00:00Z');
 const difference=(a,b)=>Math.abs((a-b+540)%360-180);
 const natal=calculateWesternChart(a),other=calculateWesternChart(b);
-for(const [kind,fn] of Object.entries({sky:()=>chartAtInstant(target,b),secondary:()=>secondary(a,target),solar:()=>solarReturn(a,2026,b),davison:()=>davison(a,b),composite:()=>composite(natal,other)})){
+for(const [kind,fn] of Object.entries({sky:()=>chartAtInstant(target,b),secondary:()=>secondary(a,target),solar:()=>solarReturn(a,2026,b,sunAt),davison:()=>davison(a,b),composite:()=>composite(natal,other)})){
   test(kind+' independent Swiss/Moshier reference',()=>{
     const c=fn(),r=ref[kind];
     const planetError=Math.max(...r.planets.map((v,i)=>difference(v,c.planets[i].longitude)));
@@ -46,12 +47,12 @@ test('midpoints, swaps and undefined boundary cases',()=>{
 test('Swiss solar crossings for leap birth and near Aries, southern return locations',()=>{
   for(const {born,year,lat,lon,expected} of ref.otherReturns){
     const birth={...a,date:born.slice(0,10),time:born.slice(11,19),offset:born.slice(19)};
-    const result=solarReturn(birth,year,{latitude:lat,longitude:lon});
+    const result=solarReturn(birth,year,{latitude:lat,longitude:lon},sunAt);
     const timeError=Math.abs(result.jd-expected.jd)*86400;
     const cuspError=Math.max(...expected.cusps.map((v,i)=>difference(v,result.cusps[i])));
     const planetError=Math.max(...expected.planets.map((v,i)=>difference(v,result.planets[i].longitude)));
     console.log({year,timeError,cuspError,planetError});
     assert.ok(timeError<90&&cuspError<.5&&planetError<.03);
-    assert.equal(solarReturn(birth,year,a).utc,result.utc);
+    assert.equal(solarReturn(birth,year,a,sunAt).utc,result.utc);
   }
 });

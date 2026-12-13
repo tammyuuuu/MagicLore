@@ -88,4 +88,10 @@ html body.ml-module.bm-enabled #baziReading .bazi-year-choice select{width:auto!
 
 html body.ml-module.bm-enabled #baziReading .bazi-insight-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 html body.ml-module.bm-enabled #baziReading .bazi-insight-tabs button{width:100%!important;min-width:0!important;padding:6px 3px!important;white-space:nowrap!important}
+.bm-enabled .luck-timing{font-size:12px;line-height:1.7;margin:4px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bm-enabled .luck-timing summary{cursor:pointer;color:var(--ink);padding:6px 0}
+.bm-enabled .luck-timing label{display:inline-grid;max-width:100%;margin:4px 4px 0 0}
+.bm-enabled .luck-timing input{min-height:36px;max-width:100%;width:12em}
+.bm-enabled .luck-timing output{display:block;padding:6px 0;font-weight:600}
+.bm-enabled .luck-timing>div{border-top:1px solid var(--line);padding:4px 0}
 

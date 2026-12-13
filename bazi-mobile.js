@@ -62,9 +62,9 @@ function installDenseFortunes(luck,chart){
   for(const small of luck.querySelectorAll('.pair small')){const text=small.textContent,short=window.baziShortGod?.(text)||text;if(short!==text){small.title=text;small.textContent=short;}}
   for(const card of cards){card.setAttribute('role','button');card.tabIndex=0;card.setAttribute('aria-pressed',String(card.classList.contains('active')));if(!card.onkeydown)card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};}
   for(const card of luck.querySelectorAll('.annual-card,[data-month-pillar]'))card.setAttribute('aria-pressed',String(card.classList.contains('active')));
-  const r=window.magicLoreBazi?.getResult(),now=new Date(),year=now.getFullYear();if(!r)return;
-  if(!cards.some(c=>c.classList.contains('active'))){let i=r.luckCycles.cycles.findIndex(c=>c.years.some(y=>y.year===year));if(i<0)i=year<r.luckCycles.cycles[0].startYear?0:cards.length-1;cards[i]?.click();return;}
-  const annual=[...luck.querySelectorAll('.annual-card')];if(annual.length&&!annual.some(c=>c.classList.contains('active'))){const target=annual.find(c=>Number(c.querySelector('.date').textContent)===year)||annual[0];target.click();return;}
+  const r=window.magicLoreBazi?.getResult(),now=new Date(),year=luck.currentLuck?.year??now.getFullYear();if(!r)return;
+  if(!cards.some(c=>c.classList.contains('active'))){const i=luck.currentLuck?.index??-1;if(i>=0)cards[i]?.click();return;}
+  const annual=[...luck.querySelectorAll('.annual-card')];if(annual.length&&!annual.some(c=>c.classList.contains('active'))){const target=annual.find(c=>Number(c.querySelector('.date').textContent)===year);if(target)target.click();else if(!cards[luck.currentLuck?.index]?.classList.contains('active'))annual[0].click();return;}
   const months=[...luck.querySelectorAll('[data-month-pillar]')];if(months.length&&!months.some(c=>c.classList.contains('active'))){const current=annual.find(c=>c.classList.contains('active')),ci=Number(current?.dataset.cycle),yi=Number(current?.dataset.year),data=r.luckCycles.cycles[ci]?.years[yi],cutoff=data?.year===year?+now:Date.UTC(data?.year||year,now.getMonth(),now.getDate(),12);let index=0;for(let i=0;i<(data?.months.length||0);i++)if(Date.parse(data.months[i].instant)<=cutoff)index=i;months[index]?.click();}
  }
  const schedule=()=>{if(!queued){queued=true;queueMicrotask(update);}};new MutationObserver(schedule).observe(luck,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});schedule();

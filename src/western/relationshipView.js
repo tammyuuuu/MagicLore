@@ -24,7 +24,8 @@ const meanings={Sun:'自我表达',Moon:'情绪需要',Mercury:'沟通方式',Ve
 const tone={0:'这两个主题容易集中在同一件事上。',60:'可以通过主动合作建立连接。',90:'节奏容易产生摩擦，适合先说清各自需要。',120:'双方较容易顺着对方的节奏回应。',180:'双方可能从不同立场回应同一件事，适合轮流表达。'};
 export function renderComparison(host,inputs,innerId,onTables){
   const outerId=innerId==='A'?'B':'A';
-  const inner=chartOptions('compare',withPoints(base(inputs[innerId]))),outer=withPoints(base(inputs[outerId]));
+  const left=chartOptions('compare',base(inputs[innerId])),right=chartOptions('compare',base(inputs[outerId]));
+  const inner=withPoints(left,right),outer=withPoints(right,left);
   const data=compareCharts(inner,outer,inner.input);
   const placements=(chart,other)=>chart.planets.map(p=>({...p,overlayHouse:houseOf(p.longitude,other.cusps)}));
   const inside=placements(inner,outer),outside=placements(outer,inner);
@@ -44,14 +45,14 @@ export function renderComparison(host,inputs,innerId,onTables){
     const id=group.dataset.layer,other=id===innerId?outerId:innerId;
     const p=(id===innerId?inside:outside).find(p=>p.name===group.dataset.planetName);
     for(const g of wheelHost.querySelectorAll('[data-layer]'))g.setAttribute('aria-pressed',String(g===group));
-    notice.textContent=id+' '+names[p.name]+' · '+shortPosition(p.longitude)+' · 落入 '+other+' 第 '+p.overlayHouse+' 宫';
+    notice.textContent=id+' '+names[p.name]+' · '+shortPosition(p.longitude)+' · 落入 '+other+' 第 '+p.overlayHouse+' 宫'+(p.formula?' · '+p.formula:'');
   }
   wheelHost.onclick=e=>select(e.target.closest('[data-layer]'));
   wheelHost.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e.target.closest('[data-layer]'));}};
   const [positions,matrix]=host.querySelectorAll('details');
   positions.ontoggle=()=>{if(positions.open&&!positions.lastElementChild.childElementCount){
     for(const [id,other,planets] of [[innerId,outerId,inside],[outerId,innerId,outside]]){
-      positions.lastElementChild.insertAdjacentHTML('beforeend',table([id+' 星体','位置','运动',id+' 本命宫','落 '+other+' 宫'],planets.map(p=>[names[p.name],shortPosition(p.longitude),p.retrograde==null?'—':p.retrograde?'逆行':'顺行',p.house,p.overlayHouse])));
+      positions.lastElementChild.insertAdjacentHTML('beforeend',table([id+' 星体','位置','运动',id+' 本命宫','落 '+other+' 宫'],planets.map(p=>[names[p.name],shortPosition(p.longitude),p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行'),p.house,p.overlayHouse])));
     }
   }};
   matrix.dataset.pairMatrix='';

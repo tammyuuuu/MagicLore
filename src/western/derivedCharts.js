@@ -110,18 +110,33 @@ export function relationshipProgression(family,rate,a,b,target){
   const chart=rate?progress(origin.instant,origin.place,target,period):chartAtInstant(origin.instant,origin.place);
   return {...chart,origin:origin.instant.toISOString(),epochs:[chart.utc]};
 }
-export function solarReturn(birth,year,place){
+// Replace only the Sun on the two charts used by the solar-return view.
+// Never mutate the natal cache (other charts keep Astronomy Engine).
+export function solarFrame(source,longitude){
+  const planets=source.planets.map(p=>p.name==='Sun'?{...p,longitude,house:houseOf(longitude,source.cusps)}:p);
+  return {...source,planets,aspects:planetAspects(planets,source.input)};
+}
+export function solarReturn(birth,year,place,longitude){
   const natal=westernUtc(birth);year=Number(year);
   if(!Number.isInteger(year)||year<1800||year>2100)throw Error('请选择 1800–2100 范围内的返照年份。');
-  const sun=tropicalLongitude('Sun',natal);
-  const guess=Date.UTC(year,natal.getUTCMonth(),natal.getUTCDate(),natal.getUTCHours());
-  let lo=guess-4*DAY,hi=guess+4*DAY;
-  const residual=t=>signed(tropicalLongitude('Sun',new Date(t))-sun);
+  if(typeof longitude!=='function')throw Error('日返太阳表尚未加载。');
+  const sun=longitude(+natal);
+  // The selected anniversary belongs to the recorded civil birth date.
+  // A zone conversion across Jan 1 must not move the search by a full year.
+  const anniversary=year-Number(birth.date.slice(0,4));
+  const utcYear=natal.getUTCFullYear()+anniversary;
+  const guess=Date.UTC(utcYear,natal.getUTCMonth(),natal.getUTCDate(),natal.getUTCHours());
+  // At anniversary zero the known root is exact. Bisecting around midnight
+  // could round back into 1799 and incorrectly reject the first supported day.
+  let lo=anniversary===0?+natal:guess-4*DAY,hi=anniversary===0?+natal:guess+4*DAY;
+  const residual=t=>signed(longitude(t)-sun);
   if(residual(lo)>0||residual(hi)<0)throw Error('未能括住该周年附近的太阳返照。');
   while(hi-lo>10){
     const mid=Math.floor((lo+hi)/2);
     if(residual(mid)<0)lo=mid;else hi=mid;
   }
   const instant=new Date(Math.round((lo+hi)/2));
-  return {...chartAtInstant(instant,{...birth,...place}),residual:residual(+instant),natalSun:sun};
+  if(instant.getUTCFullYear()<1800||instant.getUTCFullYear()>2100)throw Error('该周年的实际返照时刻超出 1800–2100 年 UTC 范围，无法立盘。');
+  const frame=chartAtInstant(instant,{...birth,...place,zodiac:'tropical'});
+  return {...solarFrame(frame,longitude(+instant)),residual:residual(+instant),natalSun:sun};
 }
