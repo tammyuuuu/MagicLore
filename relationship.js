@@ -9,7 +9,7 @@ import {registerPWA} from './pwa.js';
 import {topics,defaults} from './src/relationships/topics.js';
 
 const $=id=>document.getElementById(id),nav=document.querySelector('.ml-nav');
-const scripts=new Map(),sceneKey='magiclore_pair_scene_v1';
+const scripts=new Map(),preloadHints=new Map(),sceneKey='magiclore_pair_scene_v1';
 const tools=$('pairTools'),dataDialog=$('pairData'),dataBody=$('pairDataBody');
 const tableButton=document.createElement('button'),modeButtons=new Map();
 const modeGroup=document.createElement('div');
@@ -18,7 +18,12 @@ let pairTables;
 for(const [mode,label] of [['modern','现代'],['classical','古典']]){
   const button=document.createElement('button');
   button.type='button';button.textContent=label;modeGroup.append(button);modeButtons.set(mode,button);
-  button.onclick=()=>{state.westernMode=mode;remember();syncTools();render();};
+  button.onclick=()=>{
+    if((state.westernMode||'modern')===mode)return;
+    state.westernMode=mode;
+    remember();
+    render();
+  };
 }
 const settingsButton=iconControl(document.createElement('button'),'settings','盘面与相位设置');
 settingsButton.type='button';tableButton.type='button';tableButton.className='ws-table-button';
@@ -69,12 +74,28 @@ async function dependencies(paths){
   if(location.protocol!=='file:'){
     for(const path of paths.slice(1)){
       if(scripts.has(path))continue;
-      const hint=document.createElement('link');hint.rel='preload';hint.as='script';hint.href=path;
-      document.head.append(hint);hints.push(hint);
+      let preload=preloadHints.get(path);
+      if(!preload){
+        const link=document.createElement('link');
+        link.rel='preload';link.as='script';link.href=path;
+        preload={link,users:0};
+        preloadHints.set(path,preload);
+        document.head.append(link);
+      }
+      preload.users++;
+      hints.push(path);
     }
   }
   try{for(const path of paths)await script(path);}
-  finally{for(const hint of hints)hint.remove();}
+  finally{
+    for(const path of hints){
+      const preload=preloadHints.get(path);
+      if(--preload.users===0){
+        preload.link.remove();
+        preloadHints.delete(path);
+      }
+    }
+  }
 }
 function readState(key,store){
   try{return JSON.parse(store.getItem(key));}catch{return null;}
@@ -136,6 +157,7 @@ function controls(){
     select.title=name;
     select.previousElementSibling.textContent=name;
     select.onchange=()=>{
+      if(select.value===(state[key]||''))return;
       const next={a:state.a,b:state.b,[key]:select.value};
       if(state.legacy)Object.assign(next,{legacy:true,legacyRef:state.legacyRef,life:state.life});
       state=fresh(next);remember();refresh();

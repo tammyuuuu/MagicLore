@@ -40,7 +40,12 @@ export function chartNavigation(host,mode,current,onSelect,settings={}){
   const strip=host.querySelector('.chart-tab-strip'),manage=host.querySelector('.chart-manage'),panel=host.lastElementChild;
   iconControl(manage,'list',settings.system?'项目管理':'盘型管理');
   if(settings.system)strip.setAttribute('aria-label','分析项目');
-  function activate(id){if(current!==id){current=id;onSelect(id);}draw();}
+  function activate(id){
+    if(current===id){reveal();return;}
+    current=id;
+    onSelect(id);
+    draw();
+  }
   const reveal=()=>{
     const button=strip.querySelector('[aria-selected="true"]');
     if(!button)return;

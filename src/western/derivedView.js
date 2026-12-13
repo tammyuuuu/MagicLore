@@ -69,10 +69,15 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
     d.ontoggle=()=>{if(d.open&&d.children.length===1)d.append(build());};
   }
   const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
-  detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[])],chart.planets.map(p=>[
+  const noteLabels=new Set(['历史星历','接近分界','派生分支临界']);
+  const notes=motion?[]:chart.planets.map(p=>p.minor&&p.speed===null
+    ? (p.formula||'').split(' · ').filter(part=>noteLabels.has(part)).join(' · ')
+    : '');
+  const showNotes=notes.some(Boolean);
+  detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[]),...(showNotes?['星历提示']:[])],chart.planets.map((p,i)=>[
     names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':''),
     ...((options.positions||inner)?[((positions||inner).planets.find(q=>q.name===p.name)?shortPosition((positions||inner).planets.find(q=>q.name===p.name).longitude):'—')]:[]),
-    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[])
+    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[]),...(showNotes?[notes[i]||'—']:[])
   ])));
   if(!chart.noHouses)detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
   const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&(!p.formula||p.minorAspects));
