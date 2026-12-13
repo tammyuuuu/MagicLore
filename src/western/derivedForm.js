@@ -1,24 +1,8 @@
 import {loadSolarTable} from './solarTable.js';
-import {resolveWallTime,offsetSeconds} from '../../profile-time.js';
+import {advancedFields,mountTimeControls,resolveTarget as resolve,wallFields} from './timeStepper.js';
 import {showSingle,showPair} from './derivedView.js';
 import {singleDerived} from '../../chart-navigation.js';
 
-function wallFields(date,zone){
-  if(/^[+-]/.test(zone)){
-    const stamp=new Date(+date+offsetSeconds(zone)*1000).toISOString();
-    return {date:stamp.slice(0,10),time:stamp.slice(11,19)};
-  }
-  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));
-  return {date:[parts.year,parts.month,parts.day].join('-'),time:[parts.hour,parts.minute,parts.second].join(':')};
-}
-function resolve(fields){
-  const zone=fields.zone.trim();
-  if(!zone)throw Error('请填写 IANA 地区时区或明确的 UTC 偏移。');
-  const policy=/^[+-]/.test(zone)?{fixedOffset:zone}:{iana:zone,offsetChoice:fields.fold||null};
-  const result=resolveWallTime(fields.date,fields.time,policy);
-  if(!result.utc)throw Error(result.status==='ambiguous'?'当地时间重复，请在重复时刻偏移中填写 '+result.candidates.map(c=>c.offset).join(' 或 '):result.status==='gap'?'当地时间处于夏令时跳过区间，请重新选择。':'日期、时间或重复时刻偏移无效。');
-  return new Date(result.utc);
-}
 export function mountPair(host,spec,a,b,view){
   host.replaceChildren();
   if(!spec.rate){showPair(host,spec,a,b,undefined,view.onTables);return;}
@@ -43,6 +27,11 @@ export function mountPair(host,spec,a,b,view){
   }
   form.oninput=()=>{remember();out.replaceChildren();view.onTables?.(null);};
   form.onsubmit=e=>{e.preventDefault();remember();calculate();};
+  mountTimeControls(form,{
+    kind:spec.rate,read:()=>({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),
+    write:fields=>{form.elements.date.value=fields.date;form.elements.time.value=fields.time;},
+    dirty:()=>form.oninput(),commit:()=>form.requestSubmit(),error:message=>{out.textContent=message;view.onTables?.(null);}
+  });
   if(form.checkValidity()){remember();calculate();}
 }
 export function mountSingle(host,kind,person,birthInput){
@@ -83,7 +72,7 @@ export function mountSingle(host,kind,person,birthInput){
   }else form.hidden=true;
   function save(){try{localStorage.setItem(key,JSON.stringify(saved));}catch{desc.textContent='页面设置未能保存，本次仍可计算。';}}
   function remember(){saved.fields=Object.fromEntries(new FormData(form));save();}
-  let revision=0;
+  let revision=0,returnUtc=null,previousLimit=null,advanced;
   async function calculate(){
     const ticket=++revision;
     remember();out.replaceChildren();
@@ -107,9 +96,10 @@ export function mountSingle(host,kind,person,birthInput){
         if(ticket!==revision||!out.isConnected)return;
         out.replaceChildren();
       }
-      showSingle(out,kind,input,{solarLongitude,place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
+      returnUtc=showSingle(out,kind,input,{solarLongitude,place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
+      if(previousLimit!==null && Date.parse(returnUtc)>=previousLimit-10)throw Error('前一次月返超出星历范围。');
       for(const [i,detail] of [...out.querySelectorAll('details')].entries())if(saved.open?.[i]!==undefined)detail.open=!!saved.open[i];
-    }catch(e){out.textContent=e.message;}
+    }catch(e){returnUtc=null;if(advanced)advanced.open=true;out.textContent=e.message;}
   }
   if(usesPlace){
     const find=document.createElement('button'),choices=document.createElement('select');
@@ -134,21 +124,20 @@ export function mountSingle(host,kind,person,birthInput){
       }catch(e){out.textContent=e.message;}finally{find.disabled=false;}
     };
   }
-  if(kind==='sky'){
-    const now=document.createElement('button');now.type='button';now.textContent='此刻';form.append(now);
-    now.onclick=()=>{try{
-      const instant=new Date(),zone=form.elements.zone.value.trim(),v=wallFields(instant,zone);
-      form.elements.date.value=v.date;form.elements.time.value=v.time;
-      form.elements.fold.value='';
-      if(!/^[+-]/.test(zone)){
-        const match=resolveWallTime(v.date,v.time,{iana:zone});
-        if(match.status==='ambiguous')form.elements.fold.value=match.candidates.find(c=>Math.abs(Date.parse(c.utc)-instant)<1000)?.offset||'';
-      }
-      calculate();
-    }catch(e){out.textContent=e.message;}};
+  if(!fixed){
+    advanced=advancedFields(form,['zone','fold','latitude','longitude'].map(name=>form.elements[name]?.closest('label')));
+    const summary=advanced.querySelector('summary');
+    function updateSummary(){summary.textContent='时区与参数 · '+form.elements.zone.value;}
+    updateSummary();form.addEventListener('input',updateSummary);
+    mountTimeControls(form,{
+      kind,read:()=>({...Object.fromEntries(new FormData(form)),birthZone:zone}),
+      write:fields=>{for(const [name,value] of Object.entries(fields))if(form.elements[name])form.elements[name].value=value;},
+      dirty:next=>{form.oninput();previousLimit=next.previousLimit??null;},commit:()=>form.requestSubmit(),lunarRoot:()=>returnUtc,
+      error:message=>{revision++;advanced.open=true;out.textContent=message;}
+    });
   }
   form.oninput=()=>{
-    revision++;
+    returnUtc=null;previousLimit=null;revision++;
     if(kind==='firdaria')delete saved.open;
     remember();out.replaceChildren();
   };

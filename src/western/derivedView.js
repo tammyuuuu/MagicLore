@@ -44,6 +44,7 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
   const warnings=new Set([chart,inner,layers?.[4]].flatMap(c=>c?.minorWarnings||[]));
   if(warnings.size)host.append(element('p',[...warnings].join(' · ')));
   const crossTransit=inner?compareCharts(inner,chart,chart.input):null;
+  if(options.timeCaption)host.append(element('p',options.timeCaption));
   if(options.caption)host.append(element('p',options.caption));
   const convention=document.createElement('details');
   convention.className='ws-convention';
@@ -175,6 +176,7 @@ export function showPair(host,spec,a,b,target,onTables){
       notes.push(family==='composite'?'A 星历日 '+chart.epochs[0]+' · B 星历日 '+chart.epochs[1]:'推运星历日 '+chart.utc);
     }
     renderDerived(host,label,chart,notes.concat('回归黄道／Placidus').join(' · '),{
+      timeCaption:rate?notes.filter(note=>note.startsWith('目标 ')||note.includes('星历日 ')).join(' · '):null,
       relationshipBase:rate?relationshipBase:null,onTables,caption:marks?subject:null,
       reading:(sun,moon)=>family==='composite'?'双方推运太阳的中点落第 '+sun.house+' 宫，可结合'+fields[sun.house-1]+'观察共同投入的变化。':
         subject+'的'+(rate?'推运':'派生')+'月亮落第 '+moon.house+' 宫，可从'+fields[moon.house-1]+(marks?'观察该方的体验。':'观察双方这一时期的互动。')
@@ -256,5 +258,7 @@ export function showSingle(host,kind,birth,params){
   else if(kind==='solarArc')notes='目标 '+instant.toISOString()+' · 次限太阳星历日 '+chart.epoch+' · 真太阳弧 '+chart.arc.toFixed(6)+'° · 本命四轴、宫头及星体同弧推进';
   else if(kind==='secondary'||kind==='tertiary')notes='目标 '+instant.toISOString()+' · 推运星历日 '+chart.utc+' · 出生地 '+birth.place+' · 每 '+(kind==='secondary'?'365.2422':'27.321661')+' 日推一日 · Naibod ARMC '+chart.armc.toFixed(5)+'°';
   else notes=(kind==='lunar'?'自 '+instant.toISOString()+' 起首次月返':year+' 年周年')+' · 返照地 '+place.place+' · '+chart.utc.slice(0,19)+'Z · 当地 '+localTime(new Date(chart.utc))+' · 求根黄经残差 '+Math.abs(chart.residual).toFixed(8)+'°';
-  renderDerived(host,titles[kind],chart,notes+' · 回归黄道／'+chart.input.system,kind==='sky'?{}:{natal:kind==='solar'?solarFrame(base(birth),chart.natalSun):base(birth)});
+  renderDerived(host,titles[kind],chart,notes+' · 回归黄道／'+chart.input.system,kind==='sky'?{}:{natal:kind==='solar'?solarFrame(base(birth),chart.natalSun):base(birth),
+    timeCaption:['secondary','tertiary','solarArc'].includes(kind)?'目标 '+instant.toISOString()+' · 推运星历日 '+(chart.epoch||chart.utc):'返照时刻 '+localTime(new Date(chart.utc))});
+  return chart.utc;
 }

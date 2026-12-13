@@ -29,3 +29,10 @@ body .wheel-settings input[type=checkbox],body.mw-enabled .mw-preferences input[
 html body.ml-module .wheel-params .derived-scroll table{table-layout:auto;margin-bottom:12px}
 html body.ml-module .wheel-params .derived-scroll td{white-space:nowrap;color:var(--ink)}
 .derived-page form select{max-width:100%;min-width:0;min-height:44px;color:var(--ink);background:var(--panel)}
+
+.western-time-controls,.time-advanced{grid-column:1/-1;min-width:0;max-width:100%}
+.western-time-controls{display:flex;flex:1 1 100%;align-items:center;gap:4px;flex-wrap:wrap}
+form .western-time-controls :is(button,select){width:auto;min-height:36px;padding:4px 8px}
+.time-advanced summary{cursor:pointer;color:var(--accent);padding:6px 0}
+.time-advanced label:not([hidden]){display:grid;margin:4px 0}
+.time-advanced input{width:100%;min-width:0}

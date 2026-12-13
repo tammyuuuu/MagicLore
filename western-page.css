@@ -398,6 +398,15 @@ html body.ml-module .western-data-view .wv-aspect-detail{margin:8px 0;padding:10
 .ml-module.mw-enabled .mw-transit-page .mw-chart-tools button{padding:4px 6px!important;min-height:34px!important;white-space:nowrap}
 .ml-module.mw-enabled .mw-transit-page .mw-view-switch{margin-left:auto!important;padding:4px 6px!important}
 html body.ml-module.mw-enabled .mw-transit-page #mwTransitView{flex:0 1 auto;width:auto;min-width:0;max-width:116px;min-height:34px!important;padding:4px 18px 4px 5px!important;border:0!important;border-radius:8px;background:#eeebf8;font-size:12px!important;color:#625d7c}
+
+.ml-module.mw-enabled .mw-transit-page .mw-time-step form.library-transit-form{
+ display:flex!important;flex-wrap:wrap;align-items:flex-end;min-width:0;width:100%;
+}
+.ml-module.mw-enabled .mw-transit-page .library-transit-form>label{
+ flex:1 1 44%;min-width:0;font-size:12px!important;
+}
+.ml-module.mw-enabled .mw-transit-page .library-transit-form>label input{width:100%}
+.ml-module.mw-enabled .mw-transit-page .library-transit-form>.time-advanced{flex:1 1 100%}
 .chart-navigation{flex:1;min-width:0;width:100%}.chart-tab-row,.chart-tab-strip{display:flex;align-items:center;gap:.35rem;min-width:0}.chart-tab-strip{flex:1;overflow-x:auto;scrollbar-width:thin}.chart-manage{flex:none}.ml-module .chart-tab-row button,.ml-module .chart-options button{white-space:nowrap;min-height:44px;padding:6px 9px;background:transparent;color:var(--muted);border:0;font:inherit;cursor:pointer}.ml-module .chart-tab-strip [aria-selected=true]{color:var(--accent);box-shadow:inset 0 -2px var(--accent);font-weight:650}.chart-options{padding:.5rem;background:var(--panel);border:1px solid var(--line);border-radius:12px}.chart-options>div{display:flex;align-items:center;justify-content:space-between;min-height:44px;border-bottom:1px solid var(--line)}.chart-options label{display:flex;align-items:center;gap:.5rem}.chart-options input[type=checkbox]{width:auto;min-height:0;accent-color:var(--accent)}.chart-options small{color:var(--muted)}.chart-options [data-chart] button{touch-action:none;cursor:grab}.chart-options h3{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .derived-active>main,.derived-active>.library-home-return{display:none!important}
 .ml-module .derived-page{margin:8px 12px;padding:8px 0 calc(112px + env(safe-area-inset-bottom));min-width:0}
@@ -430,6 +439,13 @@ body .wheel-settings input[type=checkbox],body.mw-enabled .mw-preferences input[
 html body.ml-module .wheel-params .derived-scroll table{table-layout:auto;margin-bottom:12px}
 html body.ml-module .wheel-params .derived-scroll td{white-space:nowrap;color:var(--ink)}
 .derived-page form select{max-width:100%;min-width:0;min-height:44px;color:var(--ink);background:var(--panel)}
+
+.western-time-controls,.time-advanced{grid-column:1/-1;min-width:0;max-width:100%}
+.western-time-controls{display:flex;flex:1 1 100%;align-items:center;gap:4px;flex-wrap:wrap}
+form .western-time-controls :is(button,select){width:auto;min-height:36px;padding:4px 8px}
+.time-advanced summary{cursor:pointer;color:var(--accent);padding:6px 0}
+.time-advanced label:not([hidden]){display:grid;margin:4px 0}
+.time-advanced input{width:100%;min-width:0}
 /* Shared typography for the shell and every chart workspace.
    Keep professional layouts' sizes and line heights; unify only the typeface. */
 :root{--ui-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--heading-font:"Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;--mono-font:var(--ui-font)}

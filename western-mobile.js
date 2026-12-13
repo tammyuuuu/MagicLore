@@ -1,3 +1,4 @@
+import {advancedFields,mountTimeControls,resolveTarget} from './src/western/timeStepper.js';
 import {iconControl} from './workspace-controls.js';
 import {resolveWallTime} from './profile-time.js';
 import {loadDerived} from './derived-loader.js';
@@ -115,10 +116,20 @@ function installSecondaryCharts(){
   const foldLabel=document.createElement('label'),foldChoice=document.createElement('select');
   foldLabel.textContent='重复时刻';foldLabel.append(foldChoice);foldLabel.hidden=true;zoneLabel.after(foldLabel);
   let foldKey='';
+  function restoreFold(){
+    foldKey='';foldChoice.replaceChildren();foldLabel.hidden=true;
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(zoneKey()+'_fold')||'null');
+      if(saved && saved.key===[zone.value.trim(),fields.transitDate.value,fields.transitTime.value].join('|')){
+        foldKey=saved.key;foldChoice.add(new Option(saved.offset,saved.offset));
+      }
+    }catch{}
+  }
+  restoreFold();
   transitForm.addEventListener('submit',event=>{
     try{
       const iana=zone.value.trim();
-      if(!iana){foldLabel.hidden=true;foldKey='';return;}
+      if(!iana){resolveTarget({date:fields.transitDate.value,time:fields.transitTime.value,zone:fields.transitOffset.value});foldLabel.hidden=true;foldKey='';refreshSummary();return;}
       const date=fields.transitDate.value,time=fields.transitTime.value;
       const signature=[iana,date,time].join('|');
       const resolved=resolveWallTime(date,time,{iana,offsetChoice:foldKey===signature?foldChoice.value:null});
@@ -127,15 +138,41 @@ function installSecondaryCharts(){
         foldLabel.hidden=false;throw Error('当地时刻重复，请选择相应偏移。');
       }
       if(!resolved.utc)throw Error('该当地时刻不存在或偏移冲突，请核对。');
-      foldLabel.hidden=resolved.candidates.length<2;fields.transitOffset.value=resolved.offset;
+      resolveTarget({...readTime(),fold:resolved.offset});foldLabel.hidden=resolved.candidates.length<2;
+      if(!foldLabel.hidden){
+        foldChoice.replaceChildren(...resolved.candidates.map(c=>new Option(c.offset,c.offset)));
+        foldChoice.value=resolved.offset;
+        try{sessionStorage.setItem(zoneKey()+'_fold',JSON.stringify({key:signature,offset:resolved.offset}));}catch{}
+      }
+      fields.transitOffset.value=resolved.offset;refreshSummary();
     }catch(error){
-      event.preventDefault();event.stopImmediatePropagation();page.querySelector('.library-transit-output').replaceChildren();
+      advanced.open=true;event.preventDefault();event.stopImmediatePropagation();page.querySelector('.library-transit-output').replaceChildren();
       const status=page.querySelector('.library-transit-status');status.textContent=error.message;status.hidden=false;
     }
   },true);
   const submit=transitForm.querySelector('[type=submit]');submit.textContent='更新';
-  const step=document.createElement('div');step.className='mw-time-step';for(const [label,delta]of [['前一天',-1],['后一天',1]]){const button=document.createElement('button');button.type='button';button.textContent=delta<0?'‹':'›';button.setAttribute('aria-label',label);button.onclick=()=>{const date=transitForm.elements.namedItem('transitDate'),d=new Date(date.value+'T00:00:00Z');if(!Number.isFinite(+d))return;d.setUTCDate(d.getUTCDate()+delta);date.value=d.toISOString().slice(0,10);transitForm.requestSubmit();};step.append(button);}transitForm.before(step);step.append(transitForm);
-  transitForm.addEventListener('change',()=>{if(transitForm.checkValidity())transitForm.requestSubmit();});
+  const step=document.createElement('div');step.className='mw-time-step';transitForm.before(step);step.append(transitForm);
+  const advanced=advancedFields(transitForm,[zoneLabel,offset,foldLabel]);
+  function refreshSummary(){advanced.querySelector('summary').textContent='时区 · '+[zone.value,fields.transitOffset.value].filter(Boolean).join(' ');}
+  function readTime(){return {date:fields.transitDate.value,time:fields.transitTime.value,zone:zone.value.trim()||fields.transitOffset.value,fold:foldKey===[zone.value.trim(),fields.transitDate.value,fields.transitTime.value].join('|')?foldChoice.value:''};}
+  function pending(){page.querySelector('.library-transit-output').replaceChildren();status.textContent='时间已编辑，等待更新';status.hidden=false;}
+  const reset=mountTimeControls(transitForm,{
+    kind:'transit',read:readTime,context:()=>[location.hash,zoneKey()].join('|'),
+    write:next=>{
+      fields.transitDate.value=next.date;fields.transitTime.value=next.time;
+      foldKey='';foldChoice.replaceChildren();
+      if(next.fold && zone.value.trim()){
+        foldKey=[zone.value.trim(),next.date,next.time].join('|');
+        for(const c of resolveWallTime(next.date,next.time,{iana:zone.value.trim()}).candidates)foldChoice.add(new Option(c.offset,c.offset));
+        foldChoice.value=next.fold;
+      }
+    },dirty:pending,commit:()=>transitForm.requestSubmit(),error:message=>{pending();status.textContent=message;advanced.open=true;}
+  });
+  refreshSummary();
+  window.addEventListener('magiccat-place-restored',()=>{reset();restoreFold();refreshSummary();});
+  window.addEventListener('hashchange',reset);
+  transitForm.addEventListener('input',e=>{if(e.target.name)pending();});
+  transitForm.addEventListener('change',e=>{if(e.target.name||e.target===foldChoice){if(transitForm.checkValidity())transitForm.requestSubmit();}});
   const status=page.querySelector('.library-transit-status');status.hidden=true;page.querySelector('.library-transit-output').after(status);new MutationObserver(()=>{status.hidden=!!page.querySelector('.library-transit-output svg')||!status.textContent;}).observe(status,{childList:true});
   for(const node of [...page.children])if(node.matches('.wealth-curves'))fold(node,node.querySelector('h2')?.textContent||'更多工具');
   let finance;

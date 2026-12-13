@@ -405,6 +405,13 @@ html body.ml-module .wheel-params .derived-scroll table{table-layout:auto;margin
 html body.ml-module .wheel-params .derived-scroll td{white-space:nowrap;color:var(--ink)}
 .derived-page form select{max-width:100%;min-width:0;min-height:44px;color:var(--ink);background:var(--panel)}
 
+.western-time-controls,.time-advanced{grid-column:1/-1;min-width:0;max-width:100%}
+.western-time-controls{display:flex;flex:1 1 100%;align-items:center;gap:4px;flex-wrap:wrap}
+form .western-time-controls :is(button,select){width:auto;min-height:36px;padding:4px 8px}
+.time-advanced summary{cursor:pointer;color:var(--accent);padding:6px 0}
+.time-advanced label:not([hidden]){display:grid;margin:4px 0}
+.time-advanced input{width:100%;min-width:0}
+
 .ml-module[data-library-view=home] .shell,.ml-module:is([data-library-view=transit],[data-library-view=archive])[data-library-system]>main{display:none!important}
 .ml-module .birth-form{display:grid!important;grid-template-columns:1fr!important;gap:12px!important;text-align:left!important}.ml-module .birth-entry{display:block!important}.ml-module .birth-form input,.ml-module .birth-form button{width:100%!important}.ml-module .birth-form label{margin:0!important}
 .ml-module .star-field{width:100%!important;min-width:0!important;max-width:100%!important;height:300px!important;aspect-ratio:auto!important}
