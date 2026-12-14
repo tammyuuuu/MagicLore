@@ -10,12 +10,14 @@ self.onmessage=({data:q})=>{
     if(!q.kinds.every(kind=>available[q.body]?.includes(kind)))throw Error('此类事件尚未完成精度验收。');
     const position=t=>tropicalLongitude(q.body,new Date(t));
     self.postMessage({left:clipped(q,position(q.start))});
-    const sensitive=new Set();
+    const sensitive=new Map();
     for(let from=q.start;from<q.end;from+=8*DAY){
       const to=Math.min(q.end,from+8*DAY);
-      const rows=searchSegment(q,from,to,position,t=>sensitive.add(t));
+      const rows=searchSegment(q,from,to,position,(t,detail)=>{
+        sensitive.set([t,detail.reason,detail.value,detail.kind,detail.angle].join('/'),{t,...detail});
+      });
       self.postMessage({rows,through:to});
     }
-    self.postMessage({done:true,sensitive:[...sensitive],right:clipped(q,position(q.end-1))});
+    self.postMessage({done:true,sensitive:[...sensitive.values()],right:clipped(q,position(q.end-1))});
   }catch(e){self.postMessage({error:e.message});}
 };

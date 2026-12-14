@@ -75,3 +75,33 @@ test('G2 frozen chart markers, direction, independent reference and count',()=>{
    }
  }
 });
+
+test('audit: an extremum just outside the UTC interval warns without importing its roots',()=>{
+ const warnings=[];
+ const query={...q,kinds:['aspect'],target:{name:'Sun',longitude:154.10276054185326},orbs:{0:0}};
+ const hits=searchSegment(query,Date.UTC(2024,7,4),Date.UTC(2024,7,5),t=>tropicalLongitude('Mercury',new Date(t)),(...v)=>warnings.push(v));
+ assert.equal(hits.length,0);
+ assert.ok(warnings.length);
+});
+test('audit: a resolved extremum on a boundary is one contact',()=>{
+ const query={...q,target:{name:'Sun',longitude:359.27546949930195},orbs:{0:3}};
+ const run=searchSegment(query,Date.UTC(1801,3,12),Date.UTC(1801,3,15),t=>tropicalLongitude('Mercury',new Date(t)));
+ assert.deepEqual(run.filter(e=>e.target).map(e=>e.kind),['touch']);
+ const flat=searchSegment({...q,target:{name:'Sun',longitude:151}},start,start+DAY,offset(x=>150-.0001*(x-.37)**2));
+ assert.deepEqual(flat.filter(e=>e.kind!=='station'&&e.kind!=='turn').map(e=>e.kind),['touch']);
+});
+
+test('78 audited extrema keep a single contact and two distinguishable roots on either alignment',()=>{
+ const fixtures=JSON.parse(readFileSync(new URL('./g32a-extrema.json',import.meta.url)));
+ for(const [body,t,direction,longitude] of fixtures){
+   const pos=u=>tropicalLongitude(body,new Date(u));
+   for(const from of [t-DAY,Math.floor(t/DAY)*DAY-DAY]){
+     for(const shift of [0,1e-8,1e-7]){
+       const orb=shift===0?3:0;
+       const target={name:'test',longitude:longitude+direction*(shift-orb)};
+       const rows=searchSegment({...q,body,kinds:['aspect'],target,orbs:{0:orb}},from,from+3*DAY,pos);
+       assert.deepEqual(rows.map(e=>e.kind),shift===0?['touch']:['exact','exact'],body+' '+t);
+     }
+   }
+ }
+});

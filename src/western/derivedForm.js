@@ -58,7 +58,7 @@ export function mountPair(host,spec,a,b,view){
   }
   form.oninput=()=>{eventSource=null;remember();out.replaceChildren();view.onTables?.(null);};
   form.onsubmit=e=>{e.preventDefault();remember();calculate();};
-  mountTimeControls(form,{
+  const resetTime=mountTimeControls(form,{
     kind:spec.rate,read:()=>({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),
     write:fields=>{form.elements.date.value=fields.date;form.elements.time.value=fields.time;},
     dirty:()=>form.oninput(),commit:()=>form.requestSubmit(),error:message=>{out.textContent=message;view.onTables?.(null);}
@@ -69,6 +69,7 @@ export function mountPair(host,spec,a,b,view){
     return {identity:[spec.family,a,b],label:spec.label+' · 外圈行运 → 内圈关系基准',zone:'+00:00',
       time:+resolve({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),targets:base.targets,orbs:aspectOrbs(base.input)};
   },ms=>{
+    resetTime();
     const wall=wallFields(new Date(ms),'+00:00');form.elements.date.value=wall.date;form.elements.time.value=wall.time;
     form.requestSubmit();
   });

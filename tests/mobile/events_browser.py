@@ -96,6 +96,29 @@ with sync_playwright() as pw:
   stamp=re.search(r'已回到 (\S+)',panel.locator('[role=status]').inner_text())[1]
   assert stamp[:19] in p.locator('.derived-result .ws-convention').first.text_content()
   assert '内圈关系基准盘' in p.locator('.derived-result').inner_text()
+  form=p.locator('.ws-targets:visible')
+  form.locator('[name=date]').fill('2024-01-31')
+  form.get_by_text('计算'+label,exact=True).click()
+  form.get_by_label('时间步长').select_option('month')
+  form.get_by_text('下一步',exact=True).click()
+  p.wait_for_timeout(350)
+  panel.locator('li button').first.click()
+  date=form.locator('[name=date]').input_value()
+  status=panel.locator('[role=status]')
+  assert '巨蟹座' in status.inner_text() and '12:50:13.000Z' in status.inner_text()
+  panel.get_by_text('查看事件后一秒',exact=True).click()
+  assert '狮子座' in status.inner_text() and '12:50:14.000Z' in status.inner_text()
+  assert form.locator('[name=time]').input_value()=='12:50:14'
+
+  form.get_by_text('下一步',exact=True).click()
+  p.wait_for_timeout(350)
+  assert date=='2024-07-02'
+  assert form.locator('[name=date]').input_value()=='2024-08-02'
+  form.get_by_text('上一步',exact=True).click()
+  assert form.locator('[name=date]').input_value()=='2024-07-02'
+  form.get_by_label('时间步长').select_option('year')
+  form.get_by_text('下一步',exact=True).click()
+  assert form.locator('[name=date]').input_value()=='2025-07-02'
  tab('对比盘 A','compareA')
  if not args.webkit:
   c=ctx.new_cdp_session(p);c.send('Network.enable');c.send('Network.setCacheDisabled',{'cacheDisabled':True})

@@ -1,10 +1,32 @@
 import {available} from './availability.js';
+import {tropicalLongitude,isRetrograde} from '../../vedic/astronomy.js';
 import {wallFields} from '../timeStepper.js';
 
 const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',MC:'天顶'};
 const signs='白羊 金牛 双子 巨蟹 狮子 处女 天秤 天蝎 射手 摩羯 水瓶 双鱼'.split(' ');
 const titles={enter:'进入容许度',exact:'精确相位',touch:'擦触容许度边界',leave:'离开容许度',station:'模型驻点（局部极值）',turn:'盘面顺逆转换',ingress:'入座'};
 const DAY=86400000;
+const arc=value=>(value%360+540)%360-180;
+function viewState(event,instant,query){
+  const date=new Date(instant);
+  const longitude=tropicalLongitude(event.body,date);
+  if(event.target){
+    const separation=Math.abs(arc(longitude-query.target.longitude));
+    const inside=Math.abs(separation-event.angle)<=event.orb;
+    const value=separation>0 && separation<1e-8?separation.toExponential(2):separation.toFixed(8);
+    return '角距 '+value+'° · '+(inside?'在容许度内':'在容许度外');
+  }
+  if(event.kind==='ingress')return signs[Math.floor(longitude/30)]+'座 · 黄经 '+longitude.toFixed(8)+'°';
+  const velocity=arc(tropicalLongitude(event.body,new Date(instant+60000))-tropicalLongitude(event.body,new Date(instant-60000)))*720;
+  return '盘面'+(isRetrograde(event.body,date)?'逆行':'顺行')+' · 一分钟差分速度 '+velocity.toFixed(8)+'°/日';
+}
+// Show the actual numeric offset alongside the zone, including both DST folds.
+function zoneLabel(zone,date,time,ms){
+  if(zone==='UTC'||zone.startsWith('+')||zone.startsWith('-'))return zone;
+  const delta=Math.round((Date.parse(date+'T'+time+'Z')-Math.floor(ms/1000)*1000)/60000);
+  const abs=Math.abs(delta),pad=n=>String(n).padStart(2,'0');
+  return zone+' UTC'+(delta>=0?'+':'−')+pad(Math.floor(abs/60))+':'+pad(abs%60);
+}
 function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
 function button(text,action){const n=node('button',text);n.type='button';n.onclick=action;return n;}
 export function mount(host,context,openChart){
@@ -31,7 +53,8 @@ export function mount(host,context,openChart){
     target.disabled=aspect.disabled=!usesAspects;
   }
   moving.onchange=category.onchange=updateKinds;updateKinds();
-  const note=node('details');note.append(node('summary','范围与精度'),node('p','查询以 UTC 日界分段，结果按查看时区显示。普通行星采用 Astronomy Engine 地心视黄经。模型驻点用前后 1 分钟速度差分，盘面顺逆转换沿用前后 6 小时差分。容许度边界共用时分别保留各相位记录，关系盘矩阵单格按原有顺序显示首个命中。水星、金星慢速穿越抽样可相差约 12 分钟，近驻时可达数小时。木星、土星仅开放运动转换。天王星、海王星、冥王星及五颗特殊天体的运动事件待审计。'));
+  const note=node('details');note.append(node('summary','范围与精度'),node('p','查询以 UTC 日界分段，结果按查看时区显示。普通行星采用 Astronomy Engine 地心视黄经。模型驻点用前后 1 分钟速度差分，盘面顺逆转换沿用前后 6 小时差分。容许度边界共用时分别保留各相位记录，关系盘矩阵单格按原有顺序显示首个命中。同一时刻的星历抽样差按天体和年代分组。慢速穿越按黄经差带与局部速度估算敏感度，近驻时可能相差数小时。差带与边界外两日的检查均属经验提示。木星、土星仅开放运动转换。天王星、海王星、冥王星及五颗特殊天体的运动事件待审计。'));
+  const warning=node('details'),comparison=node('span');warning.hidden=true;
   const views=node('div');views.className='event-filters';
   function postFilter(title,options){
     const label=node('label',title),input=node('select');
@@ -44,28 +67,50 @@ export function mount(host,context,openChart){
   let worker=null,rows=[],page=0,signature='',query,left=[],right=[];
   const key=s=>JSON.stringify([s.identity,s.label,s.targets,s.orbs,s.zone]);
   function stop(){worker?.terminate();worker=null;}
-  function clear(message){stop();rows=[];list.replaceChildren();pages.replaceChildren();views.hidden=true;status.textContent=message;}
+  function clear(message){stop();rows=[];left=[];right=[];warning.hidden=true;warning.replaceChildren();comparison.replaceChildren();list.replaceChildren();pages.replaceChildren();views.hidden=true;status.textContent=message;}
   function current(){return host.isConnected && !host.closest('[hidden]') && host.closest('details')?.open && signature===key(context());}
   function render(){
     list.replaceChildren();pages.replaceChildren();
+    const kinds=new Set(rows.map(e=>e.kind));
+    for(const opt of phase.options)opt.disabled=opt.value!=='all'&&!kinds.has(opt.value);
+    if(phase.selectedOptions[0]?.disabled)phase.value='all';
+    const directions=new Set(rows.filter(e=>phase.value==='all'||e.kind===phase.value).map(e=>String(e.direction)));
+    for(const opt of motion.options)opt.disabled=opt.value!=='all'&&!directions.has(opt.value);
+    if(motion.selectedOptions[0]?.disabled)motion.value='all';
     const visible=rows.filter(e=>(phase.value==='all'||e.kind===phase.value) &&
       (motion.value==='all'||String(e.direction)===motion.value));
+    status.textContent='共 '+rows.length+' 项 · 当前显示 '+visible.length+' 项'+
+      (left.length?' · 起点已在 '+left.join('°、')+'° 容许度内':'')+
+      (right.length?' · 终点前仍在 '+right.join('°、')+'° 容许度内':'');
+    comparison.replaceChildren();
     const total=Math.ceil(visible.length/40);
     views.hidden=!rows.length;
     if(rows.length&&!visible.length)list.append(node('li','当前筛选条件下没有事件。'));
     let previousDay;
     for(const event of visible.slice(page*40,page*40+40)){
       const {date,time}=wallFields(new Date(event.t),scene.zone);
-      const direction=event.direction>0?'顺行':'逆行';
+      const direction=event.direction===0?'极值接触':event.direction>0?'顺行':'逆行';
       const meaning=event.kind==='ingress'?direction+'进入'+signs[event.sign]+'座':
-        event.target?titles[event.kind]+' · '+names[event.target]+' '+event.angle+'°（容许 '+event.orb+'°）':
+        event.target?direction+' · '+titles[event.kind]+' · '+names[event.target]+' '+event.angle+'°（容许 '+event.orb+'°）':
         titles[event.kind]+' · 转'+direction;
       const li=node('li');
       if(previousDay!==date){li.append(node('strong',date));previousDay=date;}
-      const link=button(time+' '+scene.zone+' · '+names[event.body]+' '+meaning+(event.near?' · 近驻，时刻不确定':(['Venus','Mercury'].includes(event.body)&&Number.isFinite(event.speed)&&Math.abs(event.speed)<0.5?' · 慢速，时刻仅供参考':'')),()=>{
+      const link=button(time+' '+zoneLabel(scene.zone,date,time,event.t)+' · '+names[event.body]+' '+meaning+(event.near?' · 近驻，时刻不确定':(event.sensitivityMinutes?' · 时差敏感，约 '+event.sensitivityMinutes+' 分钟量级':'')),()=>{
         try{
           if(!current())throw Error('档案或计算设置已变化，请重新搜索。');
-          openChart(event.t);status.textContent='已回到 '+new Date(event.t).toISOString()+' 的星盘（时间控件截到秒，临界相位可能在阈值另一侧）。';
+          function show(instant){
+            if(!current())throw Error('排盘条件已变化，请重新搜索。');
+            openChart(instant);
+            const viewed=Math.floor(instant/1000)*1000;
+            const range=event.bandWindow?.map(t=>t==null?'未确认':new Date(t).toISOString().slice(0,19)+'Z').join(' 至 ');
+            const precision=range?' · 模型沿当前运动分支的经验差带时段 '+range:
+              event.near?' · 近驻，时刻及先后待确认':'';
+            status.textContent=(instant===event.t?'已回到 ':'比较原事件 ')+new Date(event.t).toISOString()+' · 查看 '+new Date(viewed).toISOString()+' · '+viewState(event,viewed,query)+precision;
+          }
+          show(event.t);
+          comparison.replaceChildren(button('查看事件后一秒',()=>{
+            try{show(Math.floor(event.t/1000)*1000+1000);}catch(error){clear(error.message);}
+          }));
         }catch(e){clear(e.message);}
       });
       li.append(link);list.append(li);
@@ -99,8 +144,19 @@ export function mount(host,context,openChart){
           if(data.done){
             if(!current())throw Error('排盘条件已变化，请重新搜索。');
             right=data.right;stop();render();
-            status.textContent='共 '+rows.length+' 项'+(left.length?' · 起点已在 '+left.join('°、')+'° 容许度内':'')+(right.length?' · 终点前仍在 '+right.join('°、')+'° 容许度内':'')+
-              (data.sensitive.length?' · '+new Date(data.sensitive[0]).toISOString().slice(0,10)+' UTC 等近驻极值距条件线小于等于 0.005°，命中次数和时刻均不确定。':'');
+            const messages=new Set();
+            for(const item of data.sensitive){
+              const type=item.reason==='outside'?'查询外极值':item.reason==='edge'?'查询边界':item.reason==='coverage'?'覆盖边缘':'查询内极值';
+              const condition=item.kind==='ingress'?'入座':names[query.target.name]+' '+item.angle+'° '+({lower:'容许下界',upper:'容许上界',exact:'精确'}[item.kind]);
+              messages.add(new Date(item.t).toISOString().slice(0,16)+' UTC · '+type+' · '+condition+' · 条件黄经 '+item.value.toFixed(5)+'°，经验差带 '+item.band+'°，命中次数或时刻待确认。');
+            }
+            if(rows.some(e=>e.near||e.sensitivityMinutes))messages.add('带时差提示的事件请按时段查看。近驻时不同星历可能改变命中次数，局部极值和盘面顺逆转换的先后也可能改变。');
+            if(messages.size){
+              warning.hidden=false;
+              const label=!rows.length && data.sensitive.length?'可能有未确认的临界命中 · 精度提示':'精度提示';
+              warning.append(node('summary',label+' · '+names[query.body]+'（'+messages.size+'）'));
+              for(const message of messages)warning.append(node('p',message));
+            }
           }
         }catch(e){clear(e.message);}
       };
@@ -108,7 +164,7 @@ export function mount(host,context,openChart){
     }catch(e){clear(e.message);}
   }
   filters.onchange=()=>clear('条件已变更，请搜索。');
-  host.append(filters,button('搜索事件',search),button('取消搜索',()=>clear('已取消搜索。')),status,views,pages,list,note);
+  host.append(filters,button('搜索事件',search),button('取消搜索',()=>clear('已取消搜索。')),status,comparison,warning,views,pages,list,note);
   const observer=new MutationObserver(()=>{if(!host.isConnected){stop();observer.disconnect();}});
   observer.observe(document.body,{childList:true,subtree:true});
   return ()=>{stop();observer.disconnect();};

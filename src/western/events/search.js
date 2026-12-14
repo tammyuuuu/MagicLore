@@ -5,6 +5,17 @@ const norm=x=>(x%360+360)%360;
 const EPS=1e-10;
 const earliest=Date.UTC(1800,0,1),latest=Date.UTC(2101,0,1);
 
+// Rounded outward from the G32audit same-instant Swiss comparisons (degrees).
+// Epoch bands are empirical diagnostics. They do not bound ephemeris accuracy.
+const sampleBands={
+  Sun:[.001,.001,.002],Moon:[.003,.002,.021],Mercury:[.003,.004,.004],
+  Venus:[.002,.006,.003],Mars:[.002,.002,.002]
+};
+function positionBand(body,t){
+  const year=new Date(t).getUTCFullYear();
+  return sampleBands[body]?.[year<1900?0:year<2050?1:2]??.005;
+}
+
 function root(f,a,b){
   let left=f(a),right=f(b);
   if(left===0)return a;
@@ -44,12 +55,33 @@ export function searchSegment(query,from,to,longitude,onSensitive){
         line(target.longitude+branch*level,{angle,orb,branch,kind});
     }
   }
-  function add(t,kind,data={}){
+  const contacts=new Map();
+  const eventLines=new Map();
+  function add(t,kind,data={},line){
     if(t<from||t>=to)return;
     const key=[t,kind,data.angle,data.branch,data.sign].join('/');
     events.set(key,{t,kind,body,...data});
+    if(line)eventLines.set(key,line);
   }
-  function crossings(a,b){
+  // Follow the local monotone branch to the two empirical band edges.
+  // A reversal, coverage edge or two-day horizon leaves that side unresolved.
+  function bandExit(t,line,velocity,side){
+    const step=1800000,band=positionBand(body,t);
+    const distance=u=>arc(lon(u)-line)*Math.sign(velocity)*side-band;
+    let previous=t;
+    for(let n=1;n<=96;n++){
+      const next=t+side*n*step;
+      if(next<earliest+60000 || next>=latest-60000)return null;
+      const nextSpeed=speed(next);
+      const limit=nextSpeed*velocity<=0
+        ?root(u=>speed(u),Math.min(previous,next),Math.max(previous,next)):next;
+      if(distance(limit)>=0)return root(distance,Math.min(t,limit),Math.max(t,limit));
+      if(limit!==next || nextSpeed===0)return null;
+      previous=next;
+    }
+    return null;
+  }
+  function crossings(a,b,extremum){
     const start=lon(a),travel=arc(lon(b)-start);
     if(!travel)return;
     for(const item of lines){
@@ -57,17 +89,26 @@ export function searchSegment(query,from,to,longitude,onSensitive){
       if(distance<Math.min(0,travel)-EPS||distance>Math.max(0,travel)+EPS)continue;
       const diff=t=>arc(lon(t)-item.value);
       const t=Math.abs(distance)<=EPS?a:Math.abs(distance-travel)<=EPS?b:root(diff,a,b);
-      const before=diff(t-1000),after=diff(t+1000);
-      const turns=before*after>0 && Math.abs(speed(t))<1e-6;
+      const turns=t===extremum && Math.abs(diff(extremum))<=EPS;
+      if(turns){
+        if(!contacts.has(item))contacts.set(item,new Set());
+        contacts.get(item).add(t);
+      }
       const direction=Math.sign(travel);
       const velocity=speed(t);
-      const data={direction,residual:diff(t),speed:velocity,near:Math.abs(velocity)<0.08};
+      const near=Math.abs(velocity)<0.08;
+      const estimate=positionBand(body,t)*86400/Math.abs(velocity);
+      const data={direction:turns?0:direction,residual:diff(t),speed:velocity,near};
+      if(!near && estimate>=300)data.sensitivityMinutes=Math.ceil(estimate/60);
+      if(onSensitive && !turns && (near || data.sensitivityMinutes)){
+        data.bandWindow=[bandExit(t,item.value,velocity,-1),bandExit(t,item.value,velocity,1)];
+      }
       if(item.kind==='ingress'){
-        if(!turns)add(t,'ingress',{...data,sign:(item.sign+(direction<0?11:0))%12});
+        if(!turns)add(t,'ingress',{...data,sign:(item.sign+(direction<0?11:0))%12},item);
       }else{
         const entering=(item.kind==='lower')===(item.branch*direction>0);
         add(t,item.kind==='exact'?'exact':turns?'touch':entering?'enter':'leave',
-          {...data,angle:item.angle,orb:item.orb,branch:item.branch,target:target.name});
+          {...data,angle:item.angle,orb:item.orb,branch:item.branch,target:target.name},item);
       }
     }
   }
@@ -92,17 +133,61 @@ export function searchSegment(query,from,to,longitude,onSensitive){
             extremum=t;
             // A warning band, not an accuracy bound. Another ephemeris may put
             // this extremum on the opposite side, changing even the hit count.
-            if(onSensitive && from<=t && t<to && lines.some(line=>Math.abs(arc(lon(t)-line.value))<=0.005))
-              onSensitive(t);
+            if(onSensitive && from<=t && t<to)warnNear(t,'extremum');
           }
           if(kinds.includes('station'))add(t,h===60000?'station':'turn',{direction:Math.sign(r-l),residual:v(t),near:true});
         }
       }
-      if(extremum!==null&&lo<extremum&&extremum<hi){crossings(lo,extremum);crossings(extremum,hi);}
-      else crossings(lo,hi);
+      if(extremum!==null&&lo<extremum&&extremum<hi){crossings(lo,extremum,extremum);crossings(extremum,hi,extremum);}
+      else crossings(lo,hi,extremum);
     }
   }
+  function warnNear(t,reason,edge=t){
+    const band=Math.max(.005,positionBand(body,t));
+    for(const line of lines){
+      if(Math.abs(arc(lon(t)-line.value))<=band && Math.abs(arc(lon(edge)-line.value))<=band){
+        onSensitive(t,{reason,edge,band,angle:line.angle,kind:line.kind,value:line.value});
+      }
+    }
+  }
+  // Only inspect the two outer query boundaries. Off-range evaluations can
+  // generate diagnostics, never events. Stop at the ephemeris margin.
+  function inspectEdge(edge,direction){
+    const band=Math.max(.005,positionBand(body,edge));
+    if(!lines.some(line=>Math.abs(arc(lon(edge)-line.value))<=band))return;
+    warnNear(edge,'edge');
+    if(!moving || Math.abs(speed(edge))>.15)return;
+    let previous=edge;
+    for(let i=1;i<=8;i++){
+      const next=edge+direction*i*DAY/4;
+      if(next<earliest+60000 || next>=latest-60000){warnNear(edge,'coverage');break;}
+      if(speed(previous)*speed(next)<=0){
+        const t=root(t=>speed(t),Math.min(previous,next),Math.max(previous,next));
+        warnNear(t,'outside',edge);
+        break;
+      }
+      previous=next;
+    }
+  }
+  if(onSensitive){
+    if(from===(query.start??from))inspectEdge(from,-1);
+    if(to===(query.end??to))inspectEdge(to,1);
+  }
   for(let t=from;t<to;t+=DAY/2)scan(t,Math.min(t+DAY/2,to));
+  // A scan boundary can lie on the numerically flat top of the same turn.
+  // Suppress its directional crossing only on that very level and while the
+  // intervening trajectory is indistinguishable in longitude from contact.
+  for(const [key,line] of eventLines){
+    const event=events.get(key);
+    if(event.direction===0)continue;
+    for(const t of contacts.get(line)||[]){
+      if(Math.abs(event.t-t)<=DAY/4 &&
+         Math.abs(arc(lon(Math.floor((event.t+t)/2))-line.value))<=EPS){
+        events.delete(key);
+        break;
+      }
+    }
+  }
   return [...events.values()].sort((a,b)=>a.t-b.t);
 }
 export function clipped(query,t){
