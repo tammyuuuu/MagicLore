@@ -223,7 +223,7 @@ async function renderAnalysis(host,getInput,run){
   await dependencies([...deps,'relationship-'+system+'.js']);if(run!==sequence)return;
   const api=system==='bazi'?globalThis.MagicLorePairBazi:globalThis.MagicLorePairVedic;
   const charts=await Promise.all(inputs.map(p=>api.snapshot(p)));if(run!==sequence)return;
-  if(view.topic==='luck')return api.mountLuck(form,output,charts,options,view,remember);
+  if(view.topic==='luck')return api.mountLuck(form,output,charts,{...options,owners:[state.a,state.b],record:state.id},view,remember);
   output.replaceChildren();api.render(output,view.topic,charts,options);
   const convention=output.querySelector('.ws-convention');
   if(convention)output.append(convention);

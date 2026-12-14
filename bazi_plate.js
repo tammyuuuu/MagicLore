@@ -14,7 +14,7 @@ window.baziPlateStars=function(p,r){
  hit('金舆',stems.some(s=>'子丑寅卯辰巳午未申酉戌亥'[('子丑寅卯辰巳午未申酉戌亥'.indexOf(lu[s])+2)%12]===p.branch));
  return a;
 };
-window.renderBaziPlate=function(r,columns,u){
+window.renderBaziPlate=function(r,columns,u,queryMs){
  const chart=document.getElementById('chart'),c=r.calculatedResult,day=c.day.stem,gan='甲乙丙丁戊己庚辛壬癸',zhi='子丑寅卯辰巳午未申酉戌亥';
  const life=(s,b)=>u.CHANG_SHENG[((u.CHANG_SHENG_OFFSET[s]+(gan.indexOf(s)%2===0?zhi.indexOf(b):-zhi.indexOf(b)))%12+12)%12];
  const heads=columns.map((p,i)=>i<4?['年柱','月柱','日柱','时柱'][i]:p.title);
@@ -23,19 +23,21 @@ window.renderBaziPlate=function(r,columns,u){
  const td=fn=>all.map((p,i)=>`<td${i===4?' class="transit-start"':''}>${p?fn(p,i):'—'}</td>`).join('');
  const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
  const t=r.normalizedTime;
- document.getElementById('timeSummary').innerHTML=`<div class="plate-birth"><b>${esc(t.usedTime)}（${r.options.trueSolarTime?'真太阳时':'标准时间'}）</b><span>${esc(r.calendar.lunar)}</span><span>法定时间：${esc(t.civil)} · ${esc(t.timezoneId)} · UTC${t.utcOffsetSeconds>=0?'+':''}${t.utcOffsetSeconds/3600}</span><span>UTC：${esc(t.utcInstant)}</span><span>经度修正 ${Number(t.longitudeCorrectionMinutes).toFixed(2)} 分；均时差 ${Number(t.equationOfTimeMinutes).toFixed(2)} 分</span><span>真太阳时：${esc(t.trueSolarTime)}；换日规则：${r.options.dayBoundaryRule==='zi_hour'?'23:00 子初':'00:00'}</span></div>`;
+ if(chart._birthResult!==r)document.getElementById('timeSummary').innerHTML=`<div class="plate-birth"><b>${esc(t.usedTime)}（${r.options.trueSolarTime?'真太阳时':'标准时间'}）</b><span>${esc(r.calendar.lunar)}</span><span>法定时间：${esc(t.civil)} · ${esc(t.timezoneId)} · UTC${t.utcOffsetSeconds>=0?'+':''}${t.utcOffsetSeconds/3600}</span><span>UTC：${esc(t.utcInstant)}</span><span>经度修正 ${Number(t.longitudeCorrectionMinutes).toFixed(2)} 分；均时差 ${Number(t.equationOfTimeMinutes).toFixed(2)} 分</span><span>真太阳时：${esc(t.trueSolarTime)}；换日规则：${r.options.dayBoundaryRule==='zi_hour'?'23:00 子初':'00:00'}</span></div>`;
+ chart._birthResult=r;
  const colored=(s,e,cls='')=>`<span class="element-${e} ${cls}">${esc(s)}</span>`;
  const row=(name,fn,cls='')=>`<tr class="${cls}"><th>${name}</th>${td(fn)}</tr>`;
  chart.classList.add('reference-plate');
- chart.innerHTML=`<thead><tr><th>时间</th>${heads.map((h,i)=>`<th${i===4?' class="transit-start"':''}>${h}</th>`).join('')}</tr></thead><tbody>`+
- row('主星',(p,i)=>i===2?(r.input.gender==='male'?'男':'女'):window.baziShortGod(p.tenGod))+
- row('天干',p=>colored(p.stem,p.stemAttributes.element,'plate-character'))+
- row('地支',p=>colored(p.branch,p.branchAttributes.element,'plate-character'))+
- row('藏干',p=>p.hiddenStems.map(h=>`<div class="plate-hidden">${colored(h.stem,h.element)}<span title="${esc(h.tenGod)}">${window.baziShortGod(h.tenGod)}</span></div>`).join(''),'plate-hidden-row')+
+ const pick=(i,part,html,label)=>`<button type="button" class="bazi-character-button" data-bazi-pick data-column="${i}" data-part="${part}" aria-pressed="false" aria-label="${esc(heads[i]+' · '+label)}">${html}</button>`;
+ chart.innerHTML=`<thead><tr><th>时间</th>${heads.map((h,i)=>`<th${i===4?' class="transit-start"':''}>${pick(i,'pillar',esc(h),h)}</th>`).join('')}</tr></thead><tbody>`+
+ row('主星',(p,i)=>pick(i,'god',i===2?(r.input.gender==='male'?'男':'女'):esc(window.baziShortGod(p.tenGod)||'—'),i===2?'日主':p.tenGod||'未定'))+
+ row('天干',(p,i)=>pick(i,'stem',colored(p.stem,p.stemAttributes.element,'plate-character'),'天干 '+p.stem))+
+ row('地支',(p,i)=>pick(i,'branch',colored(p.branch,p.branchAttributes.element,'plate-character'),'地支 '+p.branch))+
+ row('藏干',(p,i)=>p.hiddenStems.map((h,n)=>`<div class="plate-hidden">${pick(i,'hidden-'+n,colored(h.stem,h.element),'藏干 '+h.stem)}${pick(i,'hiddenGod-'+n,esc(window.baziShortGod(h.tenGod)||'—'),'藏干十神 '+(h.tenGod||'未定'))}</div>`).join(''),'plate-hidden-row')+
  row('星运',p=>life(day,p.branch))+row('自坐',p=>life(p.stem,p.branch))+
  row('空亡',p=>u.getXunKong(p.name||p.stem+p.branch))+row('纳音',p=>esc(p.nayin))+
  row('神煞',p=>window.baziPlateStars(p,r).map(s=>`<div>${s}</div>`).join('')||'—','plate-stars')+'</tbody>';
- window.installBaziPlateReading?.(r,columns);
+ window.installBaziPlateReading?.(r,columns,queryMs);
  let note=document.getElementById('plateRuleNote');if(!note){note=document.createElement('details');note.id='plateRuleNote';chart.closest('.chart-wrap').after(note)}
  note.innerHTML='<summary>命盘查法</summary><p>星运以日干查各支，自坐以各柱天干查坐支，空亡为各柱旬空。神煞已实现：天乙、太极、驿马、桃花、华盖、将星、亡神、劫煞、禄神、金舆；未实现的神煞不代表不存在。天乙、太极、金舆按年干与日干，三合类按年支与日支，禄神按日干；不合并昼夜贵人和其他流派异法。参考：<a href="https://zh.wikisource.org/zh/三命通會/卷三" target="_blank" rel="noopener">三命通会·卷三</a>、<a href="https://6tail.cn/calendar/lunar.bazi.html" target="_blank" rel="noopener">lunar 八字文档</a>。</p>';
 };
@@ -67,16 +69,58 @@ window.describeBaziPosition=function(r,p,index,part){
 
  return {title:`${['年柱','月柱','日柱','时柱'][index]}${part==='stem'?'天干':'地支'} · ${character}`,text};
 };
-window.installBaziPlateReading=function(r,columns){
+window.installBaziPlateReading=function(r,columns,queryMs){
  const chart=document.getElementById('chart'),wrap=chart.closest('.chart-wrap');if(!wrap)return;
- let panel=document.getElementById('baziPositionReading');if(!panel){panel=document.createElement('section');panel.id='baziPositionReading';panel.setAttribute('aria-live','polite');wrap.after(panel);}
- const signature=['year','month','day','hour'].map(k=>r.calculatedResult[k].name).join('/');
+ let panel=document.getElementById('baziPositionReading');
+ if(!panel){panel=document.createElement('section');panel.id='baziPositionReading';panel.setAttribute('aria-live','polite');wrap.after(panel);}
  chart._readingColumns=columns;
- const luck=document.getElementById('luck');if(luck&&!luck._readingBound){luck._readingBound=true;luck.addEventListener('click',event=>{const target=event.target.closest('[data-month-pillar],.annual-card,.luck-row>div');if(!target)return;const label=target.matches('[data-month-pillar]')?'流月':target.matches('.annual-card')?'流年':'大运';const index=(chart._readingColumns||[]).findIndex(p=>p.title?.startsWith(label));if(index>=0)chart.querySelector(`[data-bazi-pick][data-column="${index}"][data-part="stem"]`)?.click();});}
- const old=chart._readingState,shape=columns.map(p=>p.title+':'+p.stem+p.branch).join('/');
- let selected=old?.signature===signature?old.index:2,part=old?.signature===signature?old.part:'stem';
- if(columns.length>4&&old?.shape!==shape){selected=columns.length-1;part='stem';}if(selected>=columns.length)selected=2;
- function select(index,kind){selected=index;part=kind;chart._readingState={signature,shape,index,part:kind};const p=columns[index],reading=window.describeBaziPosition(r,p,index,kind);panel.replaceChildren();const h=document.createElement('h3'),text=document.createElement('p');h.textContent=reading.title;text.textContent=reading.text;panel.append(h,text);chart.querySelectorAll('[data-bazi-pick]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.column)===index&&(index>=4||b.dataset.part===kind))));}
- for(const [rowIndex,kind]of [[1,'stem'],[2,'branch']]){const row=chart.tBodies[0]?.rows[rowIndex];if(!row)continue;for(let i=0;i<columns.length;i++){const cell=row.cells[i+1],span=cell?.querySelector('.plate-character');if(!span)continue;const b=document.createElement('button');b.type='button';b.className='bazi-character-button';b.dataset.baziPick='';b.dataset.column=i;b.dataset.part=kind;b.setAttribute('aria-label',`${columns[i].title||['年柱','月柱','日柱','时柱'][i]}${kind==='stem'?'天干':'地支'}${span.textContent}，查看解读`);span.replaceWith(b);b.append(span);b.onclick=()=>select(i,kind);}}
- select(selected,part);
+ const revision=String(Number(chart.dataset.revision||0)+1);
+ chart.dataset.revision=revision;
+ chart.dataset.owner=document.querySelector('.mc-person-row select')?.value||new URLSearchParams(location.search).get('mlPerson')||'';
+ chart.dataset.query=queryMs==null?'':new Date(queryMs).toISOString();
+ for(const b of chart.querySelectorAll('[data-bazi-pick]')){
+   const p=columns[+b.dataset.column];
+   b.dataset.object=[p.layer,p.slot||p.start,b.dataset.part].join(':');
+ }
+ const buttons=(i,part)=>chart.querySelector(`[data-column="${i}"][data-part="${part}"]`);
+ function show(i,part,related=[]){
+   const p=columns[i],origin=buttons(i,part);if(!origin||!p)return;
+   const hidden=/^hidden(?:God)?-(\d+)$/.exec(part),h=hidden&&p.hiddenStems[+hidden[1]];
+   const facts=[p.title,p.stem+p.branch,'日主 '+r.calculatedResult.day.stem];
+   if(h)facts.push('地支 '+p.branch,({main:'本气',middle:'中气',residual:'余气'})[h.role]||'藏干',h.stem+' '+h.element,h.tenGod||'十神未定');
+   else if(part==='branch')facts.push(p.branch+' '+p.branchAttributes.element,'藏 '+p.hiddenStems.map(x=>x.stem).join('、'));
+   else facts.push(p.stem+' '+p.stemAttributes.element,i===2?'日主本干':p.tenGod||'十神未定');
+   if(p.start!=null)facts.push(new Date(p.start).toISOString()+' 至 '+new Date(p.end).toISOString());
+   panel.replaceChildren();
+   const heading=document.createElement('strong');heading.textContent=facts.join(' · ');panel.append(heading);
+   const group=[origin,buttons(i,'pillar')];
+   function jump(label,col,kind,peers=[]){
+     const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.col=col;b.dataset.kind=kind;b.dataset.peers=peers.join(',');panel.append(b);
+   }
+   if(h){group.push(buttons(i,'branch'),buttons(i,'hidden-'+hidden[1]),buttons(i,'hiddenGod-'+hidden[1]));jump('定位所属地支',i,'branch');}
+   else if(part==='god'){group.push(buttons(i,'stem'));jump('定位本柱天干',i,'stem');}
+   else if(part==='pillar'){group.push(buttons(i,'stem'),buttons(i,'branch'));jump('天干 '+p.stem,i,'stem');jump('地支 '+p.branch,i,'branch');}
+   if((part==='stem'||part==='branch')&&p.layer!=='month'){
+     const reading=window.describeBaziPosition(r,p,i,part),text=document.createElement('p');
+     text.textContent=reading.text;panel.append(text);
+   }
+   if(h||part==='god')jump('定位原局日主',2,'stem');
+   const relations=r.judgmentAnalysis?.interactions?.relations||[];
+   for(const link of relations.filter(x=>p.slot&&x.ids.includes(p.slot)&&(part==='pillar'||x.layer===part))){
+     const indices=link.ids.map(id=>columns.findIndex(c=>c.slot===id));
+     if(indices.every(x=>x>=0))jump(link.kind+' · '+indices.map(x=>columns[x].title).join('、'),indices.find(x=>x!==i)??i,link.layer,indices);
+   }
+   for(const n of related)group.push(buttons(n,part));
+   for(const b of chart.querySelectorAll('[data-bazi-pick]'))b.setAttribute('aria-pressed',String(group.includes(b)));
+   chart.dataset.selected=origin.dataset.object;
+ }
+ chart.onclick=e=>{const b=e.target.closest('[data-bazi-pick]');if(b&&chart.contains(b))show(+b.dataset.column,b.dataset.part);};
+ panel.onclick=e=>{
+   const b=e.target.closest('[data-col]');if(!b||!panel.contains(b))return;
+   const col=+b.dataset.col,kind=b.dataset.kind;
+   show(col,kind,b.dataset.peers?b.dataset.peers.split(',').map(Number):[]);
+   const target=buttons(col,kind);target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',inline:'nearest'});
+ };
+ delete chart.dataset.selected;
+ panel.replaceChildren();
 };

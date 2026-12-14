@@ -95,3 +95,19 @@ html body.ml-module.bm-enabled #baziReading .bazi-insight-tabs button{width:100%
 .bm-enabled .luck-timing output{display:block;padding:6px 0;font-weight:600}
 .bm-enabled .luck-timing>div{border-top:1px solid var(--line);padding:4px 0}
 
+
+/* Measured periods share one horizontal scroller per level. */
+html body.ml-module.bm-enabled .bazi-overview #luck .fortune-scroll{max-width:100%;min-width:0;overflow-x:auto!important}
+html body.ml-module.bm-enabled .bazi-overview #luck .fortune-scroll .fortune-grid{display:grid!important;grid-auto-flow:column!important;grid-template-columns:none!important;grid-auto-columns:minmax(50px,1fr)!important;width:max-content!important;min-width:100%!important}
+html body.ml-module.bm-enabled .bazi-overview .chart-wrap{overflow-x:auto!important}
+html body.ml-module.bm-enabled #chart [data-bazi-pick]:not([data-part=stem]):not([data-part=branch]){min-height:26px!important;padding:1px!important}
+html body.ml-module.bm-enabled #chart .plate-hidden button{width:auto!important;flex:1}
+#baziPositionReading:empty{display:none}
+#baziPositionReading,.bz-period-summary{overflow-wrap:anywhere}
+.bz-period-summary{display:block;font-weight:600;color:var(--ink);line-height:1.5}
+.bz-period-actions{display:flex;flex-wrap:wrap;gap:4px}
+.bz-period-actions button,#baziPositionReading button,.luck-timing button{width:auto!important;min-height:30px!important;padding:3px 6px!important;color:var(--accent)}
+.bz-period-controls{margin:5px 0}
+.bz-period-controls .luck-timing{margin-inline:0}
+.bz-period-controls .luck-timing>div button{text-align:start;white-space:normal}
+.bm-enabled #luck>.bz-period-summary{position:sticky;top:0;z-index:2;background:var(--panel);padding:3px 0}

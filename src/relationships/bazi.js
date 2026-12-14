@@ -1,3 +1,4 @@
+import {timeline} from './baziTimeline.js';
 import {getTenGod} from '../bazi/rules/tenGods.js';
 import {STEM_BY_NAME,BRANCH_BY_NAME,ELEMENTS} from '../bazi/data/fundamentals.js';
 import {activeCycle,formatInstant,rangeLabel,overlaps,queryTime} from './periods.js';
@@ -37,7 +38,7 @@ export async function mountLuck(form,host,pair,options,view,remember){
   const button=document.createElement('button');
   button.type='button';button.textContent='查询';form.append(button);
   let revision=0;
-  async function calculate(){
+  async function calculate(save=false){
     const ticket=++revision;
     try{
       const ms=queryTime(date.value,time.value);
@@ -45,14 +46,17 @@ export async function mountLuck(form,host,pair,options,view,remember){
       host.textContent='正在核对立春时刻…';
       const annual=await request(undefined,ms);
       if(ticket!==revision||!host.isConnected)return;
-      Object.assign(view,{date:date.value,time:time.value});remember();
+      if(save){Object.assign(view,{date:date.value,time:time.value});remember();}
       host.replaceChildren();
-      render(host,'luck',pair,{...options,ms,annual});
+      render(host,'luck',pair,{...options,ms,annual,revision:ticket,locate(t){
+        if(ticket!==revision||!host.isConnected)return;
+        const iso=new Date(t).toISOString();date.value=iso.slice(0,10);time.value=iso.slice(11,23);calculate();
+      }});
       host.append(host.querySelector('.ws-convention'));
     }catch(e){if(ticket===revision)host.textContent=e.message;}
   }
   date.oninput=time.oninput=()=>{revision++;host.textContent='请点击查询更新结果。';};
-  button.onclick=calculate;
+  button.onclick=()=>calculate(true);
   return calculate();
 }
 export function branchLinks(a,b){
@@ -139,6 +143,7 @@ export function render(host,topic,[a,b],options){
       info(host,'首次交运 '+formatInstant(c.cycles[0].start)+' UTC。'+(cycle?'当前大运 '+rangeLabel(cycle):ms<c.cycles[0].start?'尚未交运。':'超出八步大运范围。'));
     }
     const spans=overlaps(a.cycles,b.cycles),span=activeCycle(spans,ms);
+    if(options.locate)timeline(host,pair,spans,ms,options.annual,options);
     if(span){
       const {a:x,b:y}=span;
       info(host,'双方同期大运 '+x+' 与 '+y+'，对应 '+list([...stemLinks(x[0],y[0]),...branchLinks(x[1],y[1])])+'。重叠区间 '+rangeLabel(span)+' UTC。');

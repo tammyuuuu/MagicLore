@@ -1,4 +1,5 @@
-import {mountTiming,annualAt,spring} from './luckTiming.js';
+import {mountPeriods} from './periodControls.js';
+import {annualAt,spring} from './luckTiming.js';
 import './patternBridge.js';
 import { calculateBaziWithPatterns as calculateBazi } from '../services/analyzeBazi.js';
 import { STEM_BY_NAME, BRANCH_BY_NAME } from '../data/fundamentals.js';
@@ -10,7 +11,8 @@ import {baziSnapshot} from '../../relationships/baziSnapshot.js';
 globalThis.MagicLoreBaziSnapshot=baziSnapshot;
 globalThis.MagicLoreAnnualTime=ms=>{
   const cut=spring(new Date(ms).getUTCFullYear());
-  return {...annualAt(ms,cut),cut};
+  const annual=annualAt(ms,cut);
+  return {...annual,cut,start:annual.year===new Date(ms).getUTCFullYear()?cut:annual.year>=1800?spring(annual.year):null,end:annual.year<2200?spring(annual.year+1):null};
 };
 if(typeof document!=='undefined'&&document.getElementById('form'))mountBazi();
 function mountBazi(){
@@ -21,70 +23,9 @@ const import_lunar_javascript={default:lunar};
     const field = document.querySelector(`[name="${name}"]`);
     if (field) field.value = value;
   }
-  function resultFromCurrentForm() {
-    // A selected luck/year never changes the birth input. Preserve object
-    // identity so natal judgment and report caches survive timeline selection.
-    if(activeResult&&JSON.stringify(inputSnapshot())===activeInputSignature)return activeResult;
-    const d = new FormData(document.getElementById("form"));
-    return calculateBazi({ gender: d.get("gender"), date: d.get("date"), time: d.get("time"), place: d.get("place"), timezoneId: d.get("timezoneId"), longitude: +d.get("longitude"), latitude: +d.get("latitude"), trueSolarTime: d.get("trueSolarTime") === "on", dayBoundaryRule: d.get("dayBoundaryRule") });
-  }
   var detailStyle = document.createElement("style");
   detailStyle.textContent = ".luck-row{gap:4px}.luck-row>div{cursor:pointer;min-width:68px;padding:6px 3px}.luck-row>div:hover,.fortune-card:hover,.fortune-card.active{border-color:var(--gold);background:#12251f}.annual-detail{margin-top:12px;overflow:hidden;border-top:1px solid var(--line)}.annual-detail h3{color:var(--gold);margin-bottom:2px}.fortune-scroll{overflow:auto;padding-bottom:5px}.fortune-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(68px,1fr);gap:4px;min-width:max-content}.fortune-card{appearance:none;width:auto;min-width:0;margin:0;padding:6px 3px;text-align:center;border:1px solid var(--line);border-radius:6px;background:#071310;color:var(--ink);cursor:pointer}.fortune-card b{display:block;font-size:14px;color:var(--gold);white-space:nowrap}.fortune-card .age,.fortune-card .date{display:block;color:var(--muted);font-size:9px;white-space:nowrap}.fortune-card .pair{display:grid;grid-template-columns:1fr 1fr;margin-top:4px}.fortune-card .pair strong{font-size:17px}.fortune-card small{font-size:8px;white-space:nowrap}.fortune-card .minor{margin-top:4px;padding-top:3px;border-top:1px solid var(--line)}.fortune-card .minor>strong{display:block;font-size:15px}.month-panel{margin-top:12px}.embedded header{display:none}.embedded .layout{padding:9px;grid-template-columns:250px minmax(0,1fr);gap:10px}.embedded .panel{padding:13px}.embedded{background:#07110f}@media(max-width:800px){.embedded .layout{grid-template-columns:1fr}.fortune-grid{grid-auto-columns:64px}}";
   document.head.appendChild(detailStyle);
-  document.getElementById("luck").addEventListener("click", (e) => {
-    const monthCard=e.target.closest('[data-month-pillar]');
-    if(monthCard){selectedMonthPillar=monthCard.dataset.monthPillar;renderExtendedChart(activeResult);document.querySelectorAll('[data-month-pillar]').forEach(x=>x.classList.toggle('active',x===monthCard));return;}
-    const annualCard = e.target.closest(".annual-card");
-    if (annualCard) {
-      const result2 = resultFromCurrentForm(), cycleIndex2 = +annualCard.dataset.cycle, yearIndex = +annualCard.dataset.year, cycle2 = result2.luckCycles.cycles[cycleIndex2], year = cycle2.years[yearIndex];
-      selectedCycleIndex = cycleIndex2;
-      selectedYearIndex = yearIndex;
-      selectedMonthPillar = null;
-      renderExtendedChart(result2);
-      document.querySelectorAll(".annual-card").forEach((x) => x.classList.toggle("active", x === annualCard));
-      let month = document.getElementById("monthPanel");
-      if (!month) {
-        month = document.createElement("section");
-        month.id = "monthPanel";
-        month.className = "month-panel";
-        document.getElementById("annualDetail").appendChild(month);
-      }
-      month.innerHTML = `<h3>${year.year} \u6D41\u6708</h3><div class="fortune-scroll"><div class="fortune-grid">${year.months.map((m) => `<div class="fortune-card" role="button" tabindex="0" data-month-pillar="${m.pillar}"><span class="date">${m.term}</span><b>${m.date}</b><div class="pair"><span><strong>${m.pillar[0]}</strong><small>${m.stemTenGod}</small></span><span><strong>${m.pillar[1]}</strong><small>${m.branchTenGod}</small></span></div></div>`).join("")}</div></div>`;
-      return;
-    }
-    const card = e.target.closest(".luck-row>div");
-    if (!card) return;
-    const result = resultFromCurrentForm(), cards = [...card.parentElement.children], cycleIndex = cards.indexOf(card), cycle = result.luckCycles.cycles[cycleIndex];
-    selectedCycleIndex = cycleIndex;
-    selectedYearIndex = null;
-    selectedMonthPillar = null;
-    renderExtendedChart(result);
-    cards.forEach((x) => x.classList.toggle("active", x === card));
-    let detail2 = document.getElementById("annualDetail");
-    if (!detail2) {
-      detail2 = document.createElement("div");
-      detail2.id = "annualDetail";
-      detail2.className = "annual-detail";
-      document.getElementById("luck").appendChild(detail2);
-    }
-    detail2.innerHTML = `<h3>${cycle.pillar}\u5927\u8FD0 \xB7 \u6D41\u5E74\uFF0F\u5C0F\u8FD0</h3><p>\u70B9\u51FB\u4EFB\u4E00\u5E74\u67E5\u770B\u6D41\u6708\u3002\u5C0F\u8FD0\u6309\u5F53\u524D\u89C4\u5219\u63A8\u79FB\uFF0C\u72B6\u6001\u5F85\u4EBA\u5DE5\u9A8C\u8BC1\u3002</p><div class="fortune-scroll"><div class="fortune-grid">${cycle.years.map((y, i) => `<button type="button" class="fortune-card annual-card" data-cycle="${cycleIndex}" data-year="${i}"><span class="date">${y.year}</span><b>${y.nominalAge}\u5C81</b><div class="pair"><span><strong>${y.annual.pillar[0]}</strong><small>${y.annual.stemTenGod}</small></span><span><strong>${y.annual.pillar[1]}</strong><small>${y.annual.branchTenGod}</small></span></div><div class="minor"><small>\u5C0F\u8FD0</small><strong>${y.minorLuck.pillar}</strong><small>${y.minorLuck.stemTenGod} \xB7 ${y.minorLuck.branchTenGod}</small></div></button>`).join("")}</div></div>`;
-  });
-  document.getElementById('luck').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-month-pillar]')){e.preventDefault();e.target.click();}});
-  var luckObserver = new MutationObserver(() => {
-    const row = document.querySelector(".luck-row"), cards = [...document.querySelectorAll(".luck-row>div:not([data-enhanced])")];
-    if (!cards.length) return;
-    row.style.setProperty("--luck-count", cards.length);
-    row.style.setProperty("--luck-min-width", `${cards.length * 74}px`);
-    const result = resultFromCurrentForm();
-    cards.forEach((card, i) => {
-      const x = result.luckCycles.cycles[i];
-      if (!x) return;
-      card.dataset.enhanced = "1";
-      card.innerHTML = `<span class="date">${x.startYear}</span><b>${x.ageStart.toFixed(1)}\u5C81</b><div class="pair"><span><strong class="element-${STEM_BY_NAME[x.pillar[0]].element}">${x.pillar[0]}</strong><small>${x.stemTenGod}</small></span><span><strong class="element-${BRANCH_BY_NAME[x.pillar[1]].element}">${x.pillar[1]}</strong><small>${x.branchTenGod}</small></span></div><small>${x.startYear}\u2013${x.endYear}</small>`;
-      card.classList.add("fortune-card");
-    });
-  });
-  luckObserver.observe(document.getElementById("luck"), { childList: true, subtree: true });
   var $ = (id) => document.getElementById(id);
   var esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   var labels = { year: "\u5E74\u67F1", month: "\u6708\u67F1", day: "\u65E5\u67F1", hour: "\u65F6\u67F1" };
@@ -97,8 +38,8 @@ const import_lunar_javascript={default:lunar};
     if(!window.renderBaziPlate)$("chart").innerHTML = `<thead><tr><th></th>${order.map((k) => `<th>${labels[k]}</th>`).join("")}</tr></thead><tbody>${row("\u5341\u795E", (p, k) => k === "day" ? "<em>\u65E5\u4E3B</em>" : esc(p.tenGod))}${row("\u5929\u5E72", (p) => `<strong class="stem element-${p.stemAttributes.element}">${p.stem}</strong><small>${p.stemAttributes.polarity}${p.stemAttributes.element}</small>`)}${row("\u5730\u652F", (p) => `<strong class="branch element-${p.branchAttributes.element}">${p.branch}</strong><small>${p.branchAttributes.polarity}${p.branchAttributes.element}</small>`)}${row("\u85CF\u5E72", (p) => p.hiddenStems.map((x) => `<span class="element-${x.element}">${x.stem}</span><small>${x.tenGod}</small>`).join("<br>"))}${row("\u7EB3\u97F3", (p) => esc(p.nayin))}</tbody>`;
     const ours = order.map((k) => r.calculatedResult[k].name).join(" / "), ref = order.map((k) => r.referenceResult.pillars[k]).join(" / ");
     $("compare").innerHTML = `<div><b>\u672C\u9879\u76EE\u7ED3\u679C</b><span>${ours}</span></div><div><b>lunar-javascript \u5BF9\u7167</b><span>${ref}</span></div><p class="${r.differences.length ? "bad" : "good"}">${r.differences.length ? "\u26A0 " + r.differences.map((d) => `${labels[d.pillar]}\uFF1A${d.calculated} \u2260 ${d.reference}`).join("\uFF1B") : "\u2713 \u56DB\u67F1\u4E00\u81F4"}</p>`;
-    $("luck").innerHTML = `<p>\u987A\u9006\uFF1A${r.luckCycles.direction === "forward" ? "\u987A\u6392" : "\u9006\u6392"}\u3000\u8D77\u8FD0\u7EA6 ${r.luckCycles.startAgeYears.toFixed(2)} \u5C81\u3000\u8D77\u8FD0\u65E5\u671F ${r.luckCycles.startDate.slice(0,23).replace("T"," ")} UTC\u3000<mark>\u5F85\u4EBA\u5DE5\u9A8C\u8BC1</mark></p><div class="luck-row">${r.luckCycles.cycles.map((x) => `<div><strong>${x.pillar}</strong><span>${x.ageStart.toFixed(1)}\u2013${x.ageEnd.toFixed(1)} \u5C81</span><small>${x.startYear}\u2013${x.endYear}</small></div>`).join("")}</div>`;
-    mountTiming($("luck"),r);
+    $("luck").innerHTML = `<p>\u987A\u9006\uFF1A${r.luckCycles.direction === "forward" ? "\u987A\u6392" : "\u9006\u6392"}\u3000\u8D77\u8FD0\u7EA6 ${r.luckCycles.startAgeYears.toFixed(2)} \u5C81\u3000\u8D77\u8FD0\u65E5\u671F ${r.luckCycles.startDate.slice(0,23).replace("T"," ")} UTC\u3000<mark>\u5F85\u4EBA\u5DE5\u9A8C\u8BC1</mark></p><div class="luck-row"></div>`;
+    mountPeriods($("luck"),r,period=>renderExtendedChart(r,period));
     $("debug").innerHTML = r.audit.map((x, i) => `<details ${i < 2 ? "open" : ""}><summary>${i + 1}. ${esc(x.stage)}\uFF1A${esc(x.output)}</summary><p><b>\u8F93\u5165\uFF1A</b>${esc(x.input || "\u2014")}</p><p><b>\u89C4\u5219\uFF1A</b>${esc(x.rule)}</p><pre>${esc(JSON.stringify(x.details || {}, null, 2))}</pre></details>`).join("");
   }
   var baziForm = $("form");
@@ -157,31 +98,25 @@ const import_lunar_javascript={default:lunar};
   responsiveFortuneStyle.textContent = ".embedded .luck-row{display:grid;grid-template-columns:repeat(var(--luck-count,8),minmax(74px,1fr));width:100%;min-width:min(100%,var(--luck-min-width,592px));overflow-x:auto}.embedded .luck-row .pair{min-width:0;margin-top:4px;padding:0;border:0;border-radius:0;background:transparent}.embedded .fortune-grid{width:100%;min-width:100%;grid-auto-columns:minmax(58px,1fr)}@media(max-width:1050px){.embedded .fortune-grid{min-width:max-content}}";
   document.head.appendChild(responsiveFortuneStyle);
   var activeResult = null;
-  var activeInputSignature = null;
-  var selectedCycleIndex = null;
-  var selectedYearIndex = null;
-  var selectedMonthPillar = null;
   var currentRelationColumns = [];
   function dynamicPillar(name, title, tenGod) {
     const stem = name[0], branch = name[1], hidden = Object.entries(getHiddenStems(branch)).filter(([, v]) => v).map(([role, s]) => ({ role, stem: s, tenGod: getTenGod(activeResult.calculatedResult.day.stem, s), element: STEM_BY_NAME[s].element }));
     return { title, name, stem, branch, tenGod: tenGod || getTenGod(activeResult.calculatedResult.day.stem, stem), stemAttributes: STEM_BY_NAME[stem], branchAttributes: BRANCH_BY_NAME[branch], hiddenStems: hidden, nayin: getSexagenary(name).nayin };
   }
-  function renderExtendedChart(r) {
+  function renderExtendedChart(r,period) {
     const chart = $("chart");
     if (!chart) return;
     chart.querySelectorAll(".transit-pillar").forEach((x) => x.remove());
-    const extras = [], cycle = selectedCycleIndex === null ? null : r.luckCycles.cycles[selectedCycleIndex];
-    if (cycle) {
-      extras.push(dynamicPillar(cycle.pillar, "\u5927\u8FD0", cycle.stemTenGod));
-      if (selectedYearIndex !== null) {
-        const year = cycle.years[selectedYearIndex];
-        extras.push(dynamicPillar(year.annual.pillar, `\u6D41\u5E74 ${year.year}`, year.annual.stemTenGod));
-      }
+    const extras=[];
+    for(const [key,title] of [['cycle','大运'],['year','流年'],['month','流月']]){
+      const value=period[key];
+      if(!value)continue;
+      const pillar=dynamicPillar(value.pillar,key==='year'?title+' '+value.year:title,value.stemTenGod);
+      extras.push({...pillar,layer:key,start:value.start,end:value.end});
     }
-    currentRelationColumns = [...order.map((k) => ({ ...r.calculatedResult[k], title: labels[k] })), ...extras];
+    currentRelationColumns=[...order.map(k=>({...r.calculatedResult[k],title:labels[k],layer:'natal',slot:k})),...extras];
     if(window.renderBaziPlate){
-      if(selectedMonthPillar)currentRelationColumns.push(dynamicPillar(selectedMonthPillar,'流月'));
-      window.renderBaziPlate(r,currentRelationColumns,import_lunar_javascript.default.LunarUtil);
+      window.renderBaziPlate(r,currentRelationColumns,import_lunar_javascript.default.LunarUtil,period.ms);
       return;
     }
     extras.forEach((p) => {
@@ -206,16 +141,12 @@ const import_lunar_javascript={default:lunar};
         if(run!==generation)return;
       }
       activeResult=result;
-      activeInputSignature=JSON.stringify(input);
-      selectedCycleIndex = null;
-      selectedYearIndex = null;
-    selectedMonthPillar = null;
       render(activeResult);
       if(restore){
         await new Promise(resolve=>setTimeout(resolve,0));
         if(run!==generation)return;
       }
-      renderExtendedChart(activeResult);
+
       baziForm.hidden = true;
       resultArea.hidden = false;
     } catch (err) {
