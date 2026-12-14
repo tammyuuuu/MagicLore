@@ -188,6 +188,6 @@ export function mountSingle(host,kind,person,birthInput){
     remember();out.replaceChildren();
   };
   form.onsubmit=e=>{e.preventDefault();calculate();};
-  out.addEventListener('toggle',e=>{if(out.isConnected&&out.contains(e.target)){saved.open=[...out.querySelectorAll('details')].map(d=>d.open);save();}},true);
+  out.addEventListener('toggle',e=>{if(!e.target.hasAttribute('data-w-auto-toggle')&&out.isConnected&&out.contains(e.target)){saved.open=[...out.querySelectorAll('details')].map(d=>d.open);save();}},true);
   if(form.checkValidity())calculate();
 }

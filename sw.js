@@ -1,6 +1,6 @@
 // Bump VERSION for every deployment. Stage only the shell and previously visited assets.
 const BASE=new URL('./',self.location.href),PREFIX='magiclore-'+encodeURIComponent(BASE.pathname)+'-';
-const VERSION='20261214-G32d-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
+const VERSION='20261214-G33-1',RELEASE=PREFIX+VERSION,CORE=RELEASE+'-core',RUNTIME=RELEASE+'-visited',STATE=PREFIX+'state';
 const core=['index.html','mobile.css','typography.css','home.css','entry-loader.js','app.web.js','notes.css','profiles.css','manifest.webmanifest','icons/icon-192.webp','icons/icon-512.webp','icons/icon-1024.webp','icons/apple-touch-icon.png','offline.html'];
 // Optional data packs have their own lifecycle; rotate only release caches here.
 const belongs=key=>(key.startsWith(PREFIX)&&!key.startsWith(PREFIX+'optional-')&&/-(core|visited)$/.test(key))||(BASE.pathname==='/'&&/^magiclore-20261024-[1-4]-/.test(key));
@@ -57,7 +57,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   }catch(error){await caches.delete(CORE);await caches.delete(RUNTIME);throw error;}
 })()));
 // Updated alongside asset-manifest.json by build_pwa_manifest.py.
-const manifestHash='a6dcc68f0e393f92c9dca4cf519aaa0b62659468eef0f251f9c6da170dbdfbad';
+const manifestHash='1055ab23c35cd8af47efc9567710f1ad13663f708b5ce2526432c4d3ab2c433e';
 async function digest(response){
   const bytes=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');

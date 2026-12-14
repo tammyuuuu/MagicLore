@@ -1,3 +1,4 @@
+import {chartLinks,bodyKey,axisKey,houseKey,linkedCell,crossMatrix} from './chartLinks.js';
 import {extendLayers} from './minorBridge.js';
 import {displayOptions} from './wheelSettings.js';
 import {relationshipTables} from './relationshipTables.js';
@@ -34,35 +35,39 @@ export function renderComparison(host,inputs,innerId,onTables,enriched=null){
   const inside=placements(inner,outer),outside=placements(outer,inner);
   host.innerHTML='<div class="pair-wheel"></div><p class="pair-selection" role="status"></p><details><summary>双方行星与双向落宫</summary><div></div></details><details><summary>跨盘相位矩阵</summary><div></div></details><section class="pair-reading"><h3>关系解析</h3></section>';
   const wheelHost=host.querySelector('.pair-wheel');
+  let links;
   function redraw(classical=false){
     wheelHost.innerHTML=wheel(
       {...outer,asc:inner.asc,mc:inner.mc,cusps:inner.cusps},
       inner,{inner:innerId,outer:outerId,hits:data.hits.slice(0,24)},{classical}
     );
+    links=chartLinks(host,'compare'+innerId,{select});
     host.querySelector('.pair-selection').textContent='';
   }
   if(!onTables)redraw();
   const notice=host.querySelector('.pair-selection');
   function select(group){
-    if(!group)return;
+    if(!group){host.querySelector('.pair-selection').textContent='';return;}
     const id=group.dataset.layer,other=id===innerId?outerId:innerId;
     const p=(id===innerId?inside:outside).find(p=>p.name===group.dataset.planetName);
-    for(const g of wheelHost.querySelectorAll('[data-layer]'))g.setAttribute('aria-pressed',String(g===group));
+
     notice.textContent=id+' '+names[p.name]+' · '+shortPosition(p.longitude)+' · 落入 '+other+' 第 '+p.overlayHouse+' 宫'+(p.formula?' · '+p.formula:'');
   }
-  wheelHost.onclick=e=>select(e.target.closest('[data-layer]'));
-  wheelHost.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e.target.closest('[data-layer]'));}};
+
+
   const [positions,matrix]=host.querySelectorAll('details');
-  positions.ontoggle=()=>{if(positions.open&&!positions.lastElementChild.childElementCount){
+  positions.dataset.wPanel='planet';
+  positions.ontoggle=()=>{if(positions.open)positions.buildLinks();};
+  positions.buildLinks=()=>{if(!positions.lastElementChild.childElementCount){
     for(const [id,other,planets] of [[innerId,outerId,inside],[outerId,innerId,outside]]){
-      positions.lastElementChild.insertAdjacentHTML('beforeend',table([id+' 星体','位置','运动',id+' 本命宫','落 '+other+' 宫'],planets.map(p=>[names[p.name],shortPosition(p.longitude),p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行'),p.house,p.overlayHouse])));
+      positions.lastElementChild.insertAdjacentHTML('beforeend',table([id+' 星体','位置','运动',id+' 本命宫','落 '+other+' 宫'],planets.map(p=>[linkedCell(bodyKey(id,p.name),names[p.name],id+' '+names[p.name]),shortPosition(p.longitude),p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行'),linkedCell(houseKey(id,p.house),p.house,id+' 本命第 '+p.house+' 宫'),linkedCell(houseKey(other,p.overlayHouse),p.overlayHouse,'落入 '+other+' 第 '+p.overlayHouse+' 宫')])));
     }
   }};
   matrix.dataset.pairMatrix='';
-  matrix.buildTable=()=>table([outerId+' ／ '+innerId,...data.innerPlanets.map(p=>names[p.name])],data.matrix.map((row,i)=>[names[data.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]))+'<p>格内为相位偏差。类型和容许度可在盘面与相位设置中调整。</p>';
-  matrix.ontoggle=()=>{if(matrix.open&&!matrix.lastElementChild.childElementCount){
-    matrix.lastElementChild.innerHTML=matrix.buildTable();
-  }};
+  matrix.dataset.wPanel='matrix';
+  matrix.buildTable=()=>crossMatrix(data,outerId,innerId,outerId,innerId,names)+'<p>格内为相位偏差。类型和容许度可在盘面与相位设置中调整。</p>';
+  matrix.buildLinks=()=>{if(!matrix.lastElementChild.childElementCount)matrix.lastElementChild.innerHTML=matrix.buildTable();};
+  matrix.ontoggle=()=>{if(matrix.open)matrix.buildLinks();};
   const reading=host.querySelector('.pair-reading');
   for(const hit of data.hits.filter(h=>meanings[h.planet.name]&&meanings[h.other]).slice(0,3)){
     const p=document.createElement('p');
@@ -71,12 +76,18 @@ export function renderComparison(host,inputs,innerId,onTables,enriched=null){
   }
   const angles=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='双方宫头与四轴';angles.append(summary);host.append(angles);
-  angles.ontoggle=()=>{
-    if(!angles.open||angles.children.length>1)return;
+  angles.dataset.wPanel='house';
+  angles.ontoggle=()=>{if(angles.open)angles.buildLinks();};
+  angles.buildLinks=()=>{
+    if(angles.children.length>1)return;
     const frame=c=>[...c.cusps,c.asc,c.asc+180,c.mc,c.mc+180];
     const other=frame(outer);
     angles.insertAdjacentHTML('beforeend',table(['宫位／轴',innerId,outerId],frame(inner).map((x,i)=>[
-      i<12?i+1:['ASC','DSC','MC','IC'][i-12],shortPosition(x),shortPosition(other[i])
+      i<12?i+1:['ASC','DSC','MC','IC'][i-12],
+      ...[[innerId,x],[outerId,other[i]]].map(([id,value])=>{
+        const axis=['ASC','DSC','MC','IC'][i-12];
+        return linkedCell(axis?axisKey(id,axis):houseKey(id,i+1),shortPosition(value),id+' '+(axis||'第 '+(i+1)+' 宫'));
+      })
     ])));
   };
   const settings=settingsPanel(host,'compare',inner,()=>renderComparison(host,inputs,innerId,onTables),true);
@@ -86,9 +97,9 @@ export function renderComparison(host,inputs,innerId,onTables,enriched=null){
   description.textContent='回归黄道 · Placidus 宫制。内圈宫头用于绘制外圈星体的落宫，参数表同时列出反向落宫。';
   convention.append(caption,description);host.append(convention);
   relationshipTables(host,onTables,()=>[
-    {label:innerId+' · 本命（内圈）',chart:inner},
-    {label:outerId+' · 本命（外圈）',chart:outer}
-  ],settings,redraw);
+    {layer:innerId,label:innerId+' · 本命（内圈）',chart:inner},
+    {layer:outerId,label:outerId+' · 本命（外圈）',chart:outer}
+  ],settings,redraw,()=>links);
   if(!enriched)extendLayers(host,[left,right],displayOptions(),layers=>renderComparison(host,inputs,innerId,onTables,layers));
   if(!data.hits.length)reading.append('当前容许度内没有主要跨盘相位。');
 }

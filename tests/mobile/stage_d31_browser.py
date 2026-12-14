@@ -60,6 +60,7 @@ class Regression(unittest.TestCase):
         p.get_by_role('tab',name='行运盘',exact=True).click()
         p.locator('.library-transit-form').evaluate("""f=>{for(const [k,v] of Object.entries({transitDate:'2026-09-11',transitTime:'06:12:34',transitOffset:'+00:00'}))f.elements[k].value=v;f.requestSubmit()}""")
         p.get_by_role('button',name='星盘设置').click()
+        p.get_by_role('button',name='切换命盘视图').click()  # Materialize the current matrix.
         counts=[]
         for orb in ['0','15','0']:
             p.locator('#mwTransitOrb').select_option(orb)

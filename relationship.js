@@ -249,6 +249,8 @@ async function render(){
     if(topics[moduleId]){await renderAnalysis(host,getInput,run);return;}
     if(moduleId==='western'){
       const inputs={A:getInput('a','western'),B:getInput('b','western')};
+      host.dataset.wSubjects=JSON.stringify([state.a,state.b]);
+      host.dataset.wChart=state.chart;
       const inner=state.chart==='compareB'?'B':'A',outer=inner==='A'?'B':'A';
       $('layers').textContent='内圈 '+inner+' · 外圈 '+outer;
       const onTables=tables=>{if(run===sequence)syncTools(tables);};
@@ -315,7 +317,7 @@ $('save').onclick=()=>{try{
 $('swap').onclick=()=>{[state.a,state.b]=[state.b,state.a];if(state.context?.bride)state.context.bride=state.context.bride==='a'?'b':'a';remember();refresh();};
 $('matchView').addEventListener('click',rememberLife);
 $('result').addEventListener('toggle',e=>{
-  if(moduleId!=='western'||e.target.tagName!=='DETAILS'||!e.target.isConnected)return;
+  if(e.target.hasAttribute('data-w-auto-toggle')||moduleId!=='western'||e.target.tagName!=='DETAILS'||!e.target.isConnected)return;
   (state.tables??={})[state.chart]=[...$('result').querySelectorAll('details')].map(d=>d.open);remember();
 },true);
 window.addEventListener('pagehide',rememberLife);

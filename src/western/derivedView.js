@@ -1,3 +1,5 @@
+import {chartLinks,bodyKey,axisKey,houseKey,aspectKey,crossMatrix} from './chartLinks.js';
+import {aspectOrbs} from './aspectOrbs.js';
 import {PLANETS} from './calculateWesternChart.js';
 import {extendLayers,minorNames} from './minorBridge.js';
 import {displayOptions} from './wheelSettings.js';
@@ -24,13 +26,25 @@ function memo(key,calculate){
 const base=b=>memo(['birth',b],()=>calculateWesternChart(b));
 const fields=['自我表达','资源与消费','日常沟通','家庭生活','创作与兴趣','工作与日程','伙伴互动','共享资源','学习与远行','公共角色','群体协作','休养与独处'];
 const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-function table(headers,rows){
+const item=(key,text,label)=>({key,text,label});
+function table(headers,rows,matrix=false){
   const wrap=document.createElement('div'),t=document.createElement('table');
-  wrap.className='derived-scroll';wrap.tabIndex=0;wrap.append(t);
+  wrap.className=matrix?'derived-scroll w-grid-scroll':'derived-scroll';wrap.tabIndex=0;wrap.append(t);
   const head=t.createTHead().insertRow();
-  for(const text of headers)head.append(element('th',text));
+  for(const text of headers){const th=element('th',text);th.scope='col';head.append(th);}
   const body=t.createTBody();
-  for(const row of rows){const tr=body.insertRow();for(const cell of row)tr.insertCell().textContent=cell;}
+  for(const row of rows){
+    const tr=body.insertRow();
+    row.forEach((value,i)=>{
+      const cell=document.createElement(i===0?'th':'td');
+      if(!i)cell.scope='row';
+      tr.append(cell);
+      if(value?.key){
+        const button=element('button',value.text);button.type='button';button.className='w-link-cell';
+        button.dataset.wkey=value.key;if(value.label)button.setAttribute('aria-label',value.label);cell.append(button);
+      }else cell.textContent=value;
+    });
+  }
   return wrap;
 }
 export function renderDerived(host,kind,source,meta,options={},layers=null){
@@ -53,22 +67,27 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
   if(kind==='日返盘')convention.append(element('p','周年按档案出生地公历日期定位，时刻可能跨年。出生与返照太阳均用 JPL Horizons DE441 地心视黄经，四天采样、局部十二点插值。只支持 1800–2100 年，不外推。求根残差不代表外部精度。未来闰秒未知，远期样例与 Swiss 相差约 20 秒，高纬度宫头尤其敏感。'));
   const drawing=document.createElement('div');drawing.className='derived-wheel';host.append(drawing);
   const selected=element('p','');selected.setAttribute('role','status');host.append(selected);
+  const currentLayer=inner?'行运':'chart',houseLayer=inner?'基准':currentLayer;
+  let links;
   function redraw(classical=false){
     drawing.innerHTML=inner?wheel(chart,inner,{inner:'基准',outer:'行运',hits:crossTransit.hits.slice(0,24)},{classical}):wheel(chart,null,null,{classical});
     drawing.firstElementChild.setAttribute('aria-label',kind+'星盘');
+    links=chartLinks(host,kind,{select});
     selected.textContent='';
   }
   if(!options.onTables)redraw();
-  const select=e=>{
-    const g=e.target.closest('[data-planet-name]');if(!g)return;
+  function select(g){
+    if(!g){selected.textContent='';return;}
     const p=(g.dataset.layer==='基准'?inner:chart).planets.find(p=>p.name===g.dataset.planetName);
     selected.textContent=(inner?g.dataset.layer+' · ':'')+names[p.name]+' · '+shortPosition(p.longitude)+(p.house?' · 第 '+p.house+' 宫':'')+(p.formula?' · '+p.formula:'');
   };
-  drawing.onclick=select;drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
-  function detail(name,build,matrix=false){
+
+  function detail(panel,name,build,matrix=false){
     const d=document.createElement('details');d.append(element('summary',name));host.append(d);
     if(matrix){d.dataset.pairMatrix='';d.buildTable=build;}
-    d.ontoggle=()=>{if(d.open&&d.children.length===1)d.append(build());};
+    d.dataset.wPanel=panel;
+    d.buildLinks=()=>{if(d.children.length===1)d.append(build());};
+    d.ontoggle=()=>{if(d.open)d.buildLinks();};
   }
   const motion=chart.planets.some(p=>typeof p.retrograde==='boolean');
   const noteLabels=new Set(['历史星历','接近分界','派生分支临界']);
@@ -76,18 +95,19 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
     ? (p.formula||'').split(' · ').filter(part=>noteLabels.has(part)).join(' · ')
     : '');
   const showNotes=notes.some(Boolean);
-  detail('行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[]),...(showNotes?['星历提示']:[])],chart.planets.map((p,i)=>[
-    names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':''),
-    ...((options.positions||inner)?[((positions||inner).planets.find(q=>q.name===p.name)?shortPosition((positions||inner).planets.find(q=>q.name===p.name).longitude):'—')]:[]),
-    shortPosition(p.longitude),...(chart.noHouses?[]:[p.house]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[]),...(showNotes?[notes[i]||'—']:[])
+  detail('planet','行星及交点参数',()=>table(['星体',...(options.positions?['本命']:inner?['基准']:[]),inner?'行运位置':'位置',...(chart.noHouses?[]:['落宫']),...(motion?['运动']:[]),...(showNotes?['星历提示']:[])],chart.planets.map((p,i)=>[
+    item(bodyKey(currentLayer,p.name),names[p.name]+(p.name.endsWith('Node')?'（'+nodeLabels[chart.input.nodeType||'mean']+'）':'')),
+    ...((options.positions||inner)?[((positions||inner).planets.find(q=>q.name===p.name)?item(bodyKey(inner?'基准':'natal',p.name),shortPosition((positions||inner).planets.find(q=>q.name===p.name).longitude),(inner?'基准':'本命')+' '+names[p.name]):'—')]:[]),
+    shortPosition(p.longitude),...(chart.noHouses?[]:[item(houseKey(houseLayer,p.house),p.house)]),...(motion?[p.formula||(p.retrograde==null?'—':p.retrograde?'逆行':'顺行')]:[]),...(showNotes?[notes[i]||'—']:[])
   ])));
-  if(!chart.noHouses)detail('宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[i+1,shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[v,shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
+  if(!chart.noHouses)detail('house','宫头与四轴',()=>table(['宫位／轴','位置'],[...chart.cusps.map((c,i)=>[item(houseKey(houseLayer,i+1),i+1,'第 '+(i+1)+' 宫'),shortPosition(c)]),...['ASC','DSC','MC','IC'].map((v,i)=>[item(axisKey(houseLayer,v),v),shortPosition([chart.asc,chart.asc+180,chart.mc,chart.mc+180][i])])]));
   const planets=chart.planets.filter(p=>!p.name.endsWith('Node')&&(!p.formula||p.minorAspects));
-  detail('盘内相位矩阵',()=>table(['星体',...planets.map(p=>names[p.name])],planets.map((p,i)=>[names[p.name],...planets.map((q,j)=>{
+  const limits=aspectOrbs(chart.input);
+  detail('matrix','盘内相位矩阵',()=>table(['星体',...planets.map(p=>names[p.name])],planets.map((p,i)=>[names[p.name],...planets.map((q,j)=>{
     if(i===j)return '·';
     const a=chart.aspects.find(h=>h.a===p.name&&h.b===q.name||h.a===q.name&&h.b===p.name);
-    return a?a.label+' '+a.orb.toFixed(2)+'°':'—';
-  })])),true);
+    return a?item(aspectKey(currentLayer,p.name,currentLayer,q.name,a.angle),a.label+' '+a.orb.toFixed(2)+'°',names[p.name]+' × '+names[q.name]+' · '+a.label+' · 偏差 '+a.orb.toFixed(2)+'° · 容许度 '+limits[a.angle]+'°'):'—';
+  })]),true),true);
   const sun=planets.find(p=>p.name==='Sun'),moon=planets.find(p=>p.name==='Moon');
   const sentences={
     '天象盘':'在所选时地，月亮位于第 '+moon.house+' 宫，观察当下节奏时可从'+fields[moon.house-1]+'入手。',
@@ -102,23 +122,25 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
   host.append(element('h3',options.onTables?'关系解析':'命盘解析'),element('p',options.reading?.(sun,moon)??sentences[kind]));
   const hit=[...chart.aspects].sort((a,b)=>a.orb-b.orb)[0];
   if(hit)host.append(element('p','盘内最紧密的主要相位为'+names[hit.a]+hit.label+names[hit.b]+'，偏差 '+hit.orb.toFixed(2)+'°。'));
-  function crossTable(cross,reference){
-    return table([kind+'／'+reference,...cross.innerPlanets.map(p=>names[p.name])],cross.matrix.map((row,i)=>[names[cross.outerPlanets[i].name],...row.map(h=>h?h.label+' '+h.orb.toFixed(2)+'°':'—')]));
+  function crossTable(cross,reference,referenceLayer){
+    const box=document.createElement('div');
+    box.innerHTML=crossMatrix(cross,currentLayer,referenceLayer,kind,reference,names);
+    return box.firstElementChild;
   }
   if(inner){
-    detail('行运对关系基准盘相位矩阵',()=>crossTable(crossTransit,'基准盘'),true);
+    detail('matrix','行运对关系基准盘相位矩阵',()=>crossTable(crossTransit,'基准盘','基准'),true);
     const hit=crossTransit.hits[0];
     host.append(element('p',hit?'最紧密的跨盘相位为行运'+names[hit.planet.name]+hit.label+'基准'+names[hit.other]+'，偏差 '+hit.orb.toFixed(2)+'°。':'所选容许度内无主要跨盘相位。'));
   }
   if(options.relationshipBase){
-    detail('对关系基准盘相位矩阵',()=>{
-      try{return crossTable(compareCharts(layers?.[4]||options.relationshipBase(),chart,chart.input),'关系基准盘');}
+    detail('matrix','对关系基准盘相位矩阵',()=>{
+      try{return crossTable(compareCharts(layers?.[4]||options.relationshipBase(),chart,chart.input),'关系基准盘','基准');}
       catch(error){return element('p','基准盘无法生成。'+error.message);}
     },true);
   }
   if(natal){
     const cross=compareCharts(natal,chart,chart.input);
-    detail('对本命相位矩阵',()=>crossTable(cross,'本命'));
+    detail('matrix','对本命相位矩阵',()=>crossTable(cross,'本命','natal'));
     const returnBody=kind==='日返盘'?'Sun':kind==='月返盘'?'Moon':null;
     const trigger=cross.hits.find(h=>!(h.planet.name===returnBody&&h.other===returnBody)&&!(kind==='日弧盘'&&h.planet.name===h.other));
     if(trigger)host.append(element('p',kind+names[trigger.planet.name]+trigger.label+'本命'+names[trigger.other]+'（偏差 '+trigger.orb.toFixed(2)+'°）。'));
@@ -129,11 +151,11 @@ export function renderDerived(host,kind,source,meta,options={},layers=null){
     const groups=[];
     try{
       const reference=inner||options.relationshipBase?.();
-      if(reference)groups.push({label:'关系基准盘',chart:reference,geometric:!reference.utc});
+      if(reference)groups.push({layer:'基准',label:'关系基准盘',chart:reference,geometric:!reference.utc});
     }catch(error){groups.push({label:'关系基准盘',notice:error.message});}
-    groups.push({label:kind,chart,geometric:!chart.utc||Boolean(inner||options.relationshipBase)});
+    groups.push({layer:currentLayer,label:kind,chart,geometric:!chart.utc||Boolean(inner||options.relationshipBase)});
     return groups;
-  },settings,redraw);
+  },settings,redraw,()=>links);
   if(!layers){
     let reference;
     const preferences=displayOptions();
