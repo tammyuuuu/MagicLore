@@ -73,6 +73,7 @@ for(const format of ['esm','iife'])await build({entryPoints:['src/profile-calend
 for(const entry of ['app','module-mobile','relationship'])await build({entryPoints:[`${entry}.js`],outfile:`${entry}.web.js`,bundle:true,format:'esm',platform:'browser',target:'safari15.4',minify:true,legalComments:'eof',external:['./civil-offset.js','./profile-calendar.js']});
 
 for(const [entry,outfile,globalName] of [
+  ['western/events/timeline','western-events.js','MagicLoreEvents'],
   ['western/minorEngine','western-minor-v1.js','MagicLoreMinor'],
   ['western/relationshipView','relationship-western.js','MagicLoreSynastry'],
   ['western/derivedForm','western-derived.js','MagicLoreDerived'],
@@ -84,3 +85,10 @@ for(const [entry,outfile,globalName] of [
     builder.onLoad({filter:/.*/,namespace:'shared'},()=>({contents:'module.exports=globalThis.Astronomy;'}));
   }
 }]});
+
+await build({entryPoints:['src/western/events/worker.js'],outfile:'western-event-worker.js',bundle:true,platform:'browser',format:'iife',minify:true,
+  banner:{js:"importScripts('vendor/astronomy-engine.min.js');"},
+  plugins:[{name:'worker-astronomy',setup(builder){
+    builder.onResolve({filter:/astronomy-engine\/esm\/astronomy\.js$/},()=>({path:'engine',namespace:'worker'}));
+    builder.onLoad({filter:/.*/,namespace:'worker'},()=>({contents:'module.exports=self.Astronomy;'}));
+  }}]});

@@ -1,8 +1,37 @@
+import {eventEntry} from './events/entry.js';
+import {aspectOrbs} from './aspectOrbs.js';
 import {loadSolarTable} from './solarTable.js';
 import {advancedFields,mountTimeControls,resolveTarget as resolve,wallFields} from './timeStepper.js';
 import {showSingle,showPair} from './derivedView.js';
 import {singleDerived} from '../../chart-navigation.js';
 
+// Session-only history of computed returns. Ownership includes the natal facts.
+const returnLists=new Map();
+function returnList(form,owner,reopen){
+  const panel=document.createElement('details'),title=document.createElement('summary'),list=document.createElement('ol');
+  title.textContent='已算返照时间线';panel.append(title,list);form.after(panel);panel.className='event-search';
+  const rows=returnLists.get(owner)||[];
+  returnLists.set(owner,rows);
+  if(returnLists.size>24)returnLists.delete(returnLists.keys().next().value);
+  function render(){
+    list.replaceChildren();
+    for(const row of rows){
+      const li=document.createElement('li'),btn=document.createElement('button');btn.type='button';
+      btn.textContent=row.utc+' · '+row.fields.place;btn.onclick=()=>reopen(row.fields);
+      li.append(btn);list.append(li);
+    }
+    panel.hidden=!rows.length;
+  }
+  render();
+  return (utc,fields)=>{
+    const location=f=>JSON.stringify([f.place,f.latitude,f.longitude,f.zone]);
+    if(!rows.some(r=>Math.abs(Date.parse(r.utc)-Date.parse(utc))<5 && location(r.fields)===location(fields))){
+      rows.push({utc,fields:{...fields}});rows.sort((a,b)=>a.utc.localeCompare(b.utc));
+      if(rows.length>48)rows.shift();
+    }
+    render();
+  };
+}
 export function mountPair(host,spec,a,b,view){
   host.replaceChildren();
   if(!spec.rate){showPair(host,spec,a,b,undefined,view.onTables);return;}
@@ -17,20 +46,31 @@ export function mountPair(host,spec,a,b,view){
   }
   const submit=document.createElement('button');submit.textContent='计算'+spec.label;form.append(submit);
   function remember(){view.save(Object.fromEntries(new FormData(form)));}
+  let eventSource;
   function calculate(){
+    eventSource=null;
     out.replaceChildren();view.onTables?.(null);
     try{
       const fields=Object.fromEntries(new FormData(form));
-      showPair(out,spec,a,b,resolve({...fields,zone:'+00:00'}),view.onTables);
+      eventSource=showPair(out,spec,a,b,resolve({...fields,zone:'+00:00'}),view.onTables);
       for(const [i,d] of [...out.querySelectorAll('details')].entries())d.open=!!view.tables()?.[i];
     }catch(e){out.textContent=e.message;}
   }
-  form.oninput=()=>{remember();out.replaceChildren();view.onTables?.(null);};
+  form.oninput=()=>{eventSource=null;remember();out.replaceChildren();view.onTables?.(null);};
   form.onsubmit=e=>{e.preventDefault();remember();calculate();};
   mountTimeControls(form,{
     kind:spec.rate,read:()=>({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),
     write:fields=>{form.elements.date.value=fields.date;form.elements.time.value=fields.time;},
     dirty:()=>form.oninput(),commit:()=>form.requestSubmit(),error:message=>{out.textContent=message;view.onTables?.(null);}
+  });
+  if(spec.rate==='transit')eventEntry(form,()=>{
+    if(!eventSource)throw Error('请先计算有效的关系行运盘。');
+    const base=eventSource();
+    return {identity:[spec.family,a,b],label:spec.label+' · 外圈行运 → 内圈关系基准',zone:'+00:00',
+      time:+resolve({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),targets:base.targets,orbs:aspectOrbs(base.input)};
+  },ms=>{
+    const wall=wallFields(new Date(ms),'+00:00');form.elements.date.value=wall.date;form.elements.time.value=wall.time;
+    form.requestSubmit();
   });
   if(form.checkValidity()){remember();calculate();}
 }
@@ -73,6 +113,10 @@ export function mountSingle(host,kind,person,birthInput){
   function save(){try{localStorage.setItem(key,JSON.stringify(saved));}catch{desc.textContent='页面设置未能保存，本次仍可计算。';}}
   function remember(){saved.fields=Object.fromEntries(new FormData(form));save();}
   let revision=0,returnUtc=null,previousLimit=null,advanced;
+  const recordReturn=(isReturn||kind==='lunar') && returnList(form,JSON.stringify([key,facts]),fields=>{
+    for(const [name,value] of Object.entries(fields))if(form.elements[name])form.elements[name].value=value;
+    form.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();
+  });
   async function calculate(){
     const ticket=++revision;
     remember();out.replaceChildren();
@@ -98,6 +142,7 @@ export function mountSingle(host,kind,person,birthInput){
       }
       returnUtc=showSingle(out,kind,input,{solarLongitude,place,year:f.year,instant:isReturn||fixed?null:resolve(f),localTime:d=>Object.values(wallFields(d,f.zone.trim())).join(' ')+' '+f.zone});
       if(previousLimit!==null && Date.parse(returnUtc)>=previousLimit-10)throw Error('前一次月返超出星历范围。');
+      if(recordReturn)recordReturn(returnUtc,f);
       for(const [i,detail] of [...out.querySelectorAll('details')].entries())if(saved.open?.[i]!==undefined)detail.open=!!saved.open[i];
     }catch(e){returnUtc=null;if(advanced)advanced.open=true;out.textContent=e.message;}
   }

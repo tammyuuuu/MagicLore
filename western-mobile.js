@@ -1,4 +1,6 @@
-import {advancedFields,mountTimeControls,resolveTarget} from './src/western/timeStepper.js';
+import {eventEntry} from './src/western/events/entry.js';
+import {transitAspectOrbs} from './src/western/aspectOrbs.js';
+import {advancedFields,fromInstant,mountTimeControls,resolveTarget} from './src/western/timeStepper.js';
 import {iconControl} from './workspace-controls.js';
 import {resolveWallTime} from './profile-time.js';
 import {loadDerived} from './derived-loader.js';
@@ -156,9 +158,7 @@ function installSecondaryCharts(){
   function refreshSummary(){advanced.querySelector('summary').textContent='时区 · '+[zone.value,fields.transitOffset.value].filter(Boolean).join(' ');}
   function readTime(){return {date:fields.transitDate.value,time:fields.transitTime.value,zone:zone.value.trim()||fields.transitOffset.value,fold:foldKey===[zone.value.trim(),fields.transitDate.value,fields.transitTime.value].join('|')?foldChoice.value:''};}
   function pending(){page.querySelector('.library-transit-output').replaceChildren();status.textContent='时间已编辑，等待更新';status.hidden=false;}
-  const reset=mountTimeControls(transitForm,{
-    kind:'transit',read:readTime,context:()=>[location.hash,zoneKey()].join('|'),
-    write:next=>{
+  function writeTime(next){
       fields.transitDate.value=next.date;fields.transitTime.value=next.time;
       foldKey='';foldChoice.replaceChildren();
       if(next.fold && zone.value.trim()){
@@ -166,8 +166,20 @@ function installSecondaryCharts(){
         for(const c of resolveWallTime(next.date,next.time,{iana:zone.value.trim()}).candidates)foldChoice.add(new Option(c.offset,c.offset));
         foldChoice.value=next.fold;
       }
-    },dirty:pending,commit:()=>transitForm.requestSubmit(),error:message=>{pending();status.textContent=message;advanced.open=true;}
+    }
+  const reset=mountTimeControls(transitForm,{
+    kind:'transit',read:readTime,context:()=>[location.hash,zoneKey()].join('|'),
+    write:writeTime,dirty:pending,commit:()=>transitForm.requestSubmit(),error:message=>{pending();status.textContent=message;advanced.open=true;}
   });
+  const closeEvents=eventEntry(step,()=>{
+    const input=window.magiccatTransitInput(),fields=readTime();
+    if(view.value!=='overlay'||input.zodiac && input.zodiac!=='tropical')throw Error('事件搜索适用于回归黄道行运叠本命。');
+    return {identity:[zoneKey(),input],label:'行运层 → 当前档案本命层',time:+resolveTarget(fields),zone:fields.zone,
+      targets:window.magiccatAstrology.eventTargets(input),orbs:transitAspectOrbs(input)};
+  },ms=>{reset();writeTime(fromInstant(new Date(ms),readTime().zone));transitForm.requestSubmit();});
+  window.addEventListener('hashchange',closeEvents);
+  window.addEventListener('magiccat-place-restored',closeEvents);
+  view.addEventListener('change',closeEvents);
   refreshSummary();
   window.addEventListener('magiccat-place-restored',()=>{reset();restoreFold();refreshSummary();});
   window.addEventListener('hashchange',reset);

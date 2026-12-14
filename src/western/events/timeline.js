@@ -1,0 +1,115 @@
+import {available} from './availability.js';
+import {wallFields} from '../timeStepper.js';
+
+const names={Sun:'太阳',Moon:'月亮',Mercury:'水星',Venus:'金星',Mars:'火星',Jupiter:'木星',Saturn:'土星',Uranus:'天王星',Neptune:'海王星',Pluto:'冥王星',MC:'天顶'};
+const signs='白羊 金牛 双子 巨蟹 狮子 处女 天秤 天蝎 射手 摩羯 水瓶 双鱼'.split(' ');
+const titles={enter:'进入容许度',exact:'精确相位',touch:'擦触容许度边界',leave:'离开容许度',station:'模型驻点（局部极值）',turn:'盘面顺逆转换',ingress:'入座'};
+const DAY=86400000;
+function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
+function button(text,action){const n=node('button',text);n.type='button';n.onclick=action;return n;}
+export function mount(host,context,openChart){
+  const scene=context();
+  host.replaceChildren(node('p',scene.label+' · 地心回归黄道'));
+  if(location.protocol==='file:'){host.append(node('p','事件搜索需要 Web Worker，请使用本地 HTTP 预览或已缓存的网页。'));return;}
+  const filters=node('div'),status=node('p'),list=node('ol'),pages=node('div');
+  filters.className='event-filters';status.setAttribute('role','status');
+  function field(title,input){const label=node('label',title);label.append(input);filters.append(label);return input;}
+  function select(title,options,initial){
+    const n=node('select');for(const [key,name] of options)n.add(new Option(name,key));
+    if(initial)n.value=initial;return field(title,n);
+  }
+  function date(label,t){const n=node('input');n.type='date';n.min='1800-01-02';n.max='2100-12-31';n.value=new Date(t).toISOString().slice(0,10);return field(label,n);}
+  const start=date('开始日期 UTC',scene.time),end=date('结束日期 UTC（不含）',scene.time+30*DAY);
+  const moving=select('行运星体',Object.entries(names).filter(([id])=>available[id]),'Mercury');
+  const target=select('基准星体',scene.targets.map(p=>[p.name,names[p.name]]));
+  const aspect=select('相位',[['all','所有已启用相位'],...Object.keys(scene.orbs).filter(a=>scene.orbs[a]>=0).map(a=>[a,a+'°'])]);
+  const category=select('事件类别',[['all','全部'],['aspect','相位窗口'],['ingress','入座'],['station','驻点与顺逆转换']]);
+  function updateKinds(){
+    for(const opt of category.options)opt.disabled=opt.value!=='all'&&!available[moving.value].includes(opt.value);
+    if(category.selectedOptions[0]?.disabled)category.value='all';
+    const usesAspects=available[moving.value].includes('aspect') && ['all','aspect'].includes(category.value);
+    target.disabled=aspect.disabled=!usesAspects;
+  }
+  moving.onchange=category.onchange=updateKinds;updateKinds();
+  const note=node('details');note.append(node('summary','范围与精度'),node('p','查询以 UTC 日界分段，结果按查看时区显示。普通行星采用 Astronomy Engine 地心视黄经。模型驻点用前后 1 分钟速度差分，盘面顺逆转换沿用前后 6 小时差分。容许度边界共用时分别保留各相位记录，关系盘矩阵单格按原有顺序显示首个命中。水星、金星慢速穿越抽样可相差约 12 分钟，近驻时可达数小时。木星、土星仅开放运动转换。天王星、海王星、冥王星及五颗特殊天体的运动事件待审计。'));
+  const views=node('div');views.className='event-filters';
+  function postFilter(title,options){
+    const label=node('label',title),input=node('select');
+    for(const [value,text] of options)input.add(new Option(text,value));
+    input.onchange=()=>{page=0;render();};label.append(input);views.append(label);return input;
+  }
+  const phase=postFilter('结果类型',[['all','全部'],...Object.entries(titles)]);
+  const motion=postFilter('行运方向',[['all','全部'],['1','顺行'],['-1','逆行']]);
+  views.hidden=true;
+  let worker=null,rows=[],page=0,signature='',query,left=[],right=[];
+  const key=s=>JSON.stringify([s.identity,s.label,s.targets,s.orbs,s.zone]);
+  function stop(){worker?.terminate();worker=null;}
+  function clear(message){stop();rows=[];list.replaceChildren();pages.replaceChildren();views.hidden=true;status.textContent=message;}
+  function current(){return host.isConnected && !host.closest('[hidden]') && host.closest('details')?.open && signature===key(context());}
+  function render(){
+    list.replaceChildren();pages.replaceChildren();
+    const visible=rows.filter(e=>(phase.value==='all'||e.kind===phase.value) &&
+      (motion.value==='all'||String(e.direction)===motion.value));
+    const total=Math.ceil(visible.length/40);
+    views.hidden=!rows.length;
+    if(rows.length&&!visible.length)list.append(node('li','当前筛选条件下没有事件。'));
+    let previousDay;
+    for(const event of visible.slice(page*40,page*40+40)){
+      const {date,time}=wallFields(new Date(event.t),scene.zone);
+      const direction=event.direction>0?'顺行':'逆行';
+      const meaning=event.kind==='ingress'?direction+'进入'+signs[event.sign]+'座':
+        event.target?titles[event.kind]+' · '+names[event.target]+' '+event.angle+'°（容许 '+event.orb+'°）':
+        titles[event.kind]+' · 转'+direction;
+      const li=node('li');
+      if(previousDay!==date){li.append(node('strong',date));previousDay=date;}
+      const link=button(time+' '+scene.zone+' · '+names[event.body]+' '+meaning+(event.near?' · 近驻，时刻不确定':(['Venus','Mercury'].includes(event.body)&&Number.isFinite(event.speed)&&Math.abs(event.speed)<0.5?' · 慢速，时刻仅供参考':'')),()=>{
+        try{
+          if(!current())throw Error('档案或计算设置已变化，请重新搜索。');
+          openChart(event.t);status.textContent='已回到 '+new Date(event.t).toISOString()+' 的星盘（时间控件截到秒，临界相位可能在阈值另一侧）。';
+        }catch(e){clear(e.message);}
+      });
+      li.append(link);list.append(li);
+    }
+    if(total>1){
+      const prev=button('上一页',()=>{page--;render();}),next=button('下一页',()=>{page++;render();});
+      prev.disabled=page===0;next.disabled=page+1===total;
+      pages.append(prev,node('span',(page+1)+' / '+total),next);
+    }
+  }
+  function search(){
+    clear('');page=0;
+    try{
+      const s=context();signature=key(s);
+      if(key(s)!==key(scene))throw Error('设置已更新，请重新展开时间线。');
+      const a=Date.parse(start.value+'T00:00:00Z'),b=Date.parse(end.value+'T00:00:00Z');
+      const limit=new Date(a);limit.setUTCFullYear(limit.getUTCFullYear()+25);
+      if(!Number.isFinite(a+b)||b<=a||b>+limit)throw Error('请选择有效的 UTC 日期区间，每次最多 25 年。');
+      query={start:a,end:b,body:moving.value,target:s.targets.find(p=>p.name===target.value),orbs:s.orbs,
+        angles:aspect.value==='all'?Object.keys(s.orbs).map(Number):[Number(aspect.value)],
+        kinds:category.value==='all'?available[moving.value]:[category.value]};
+      worker=new Worker('western-event-worker.js');
+      const active=worker;status.textContent='搜索中…';
+      active.onerror=()=>{if(worker===active)clear('事件计算资源加载失败，请联网后重试。');};
+      active.onmessage=({data})=>{
+        if(worker!==active)return;
+        try{
+          if(data.error)throw Error(data.error);
+          if(data.left)left=data.left;
+          if(data.rows){rows.push(...data.rows);status.textContent='已搜索至 '+new Date(data.through).toISOString().slice(0,10)+' UTC';}
+          if(data.done){
+            if(!current())throw Error('排盘条件已变化，请重新搜索。');
+            right=data.right;stop();render();
+            status.textContent='共 '+rows.length+' 项'+(left.length?' · 起点已在 '+left.join('°、')+'° 容许度内':'')+(right.length?' · 终点前仍在 '+right.join('°、')+'° 容许度内':'')+
+              (data.sensitive.length?' · '+new Date(data.sensitive[0]).toISOString().slice(0,10)+' UTC 等近驻极值距条件线小于等于 0.005°，命中次数和时刻均不确定。':'');
+          }
+        }catch(e){clear(e.message);}
+      };
+      active.postMessage(query);
+    }catch(e){clear(e.message);}
+  }
+  filters.onchange=()=>clear('条件已变更，请搜索。');
+  host.append(filters,button('搜索事件',search),button('取消搜索',()=>clear('已取消搜索。')),status,views,pages,list,note);
+  const observer=new MutationObserver(()=>{if(!host.isConnected){stop();observer.disconnect();}});
+  observer.observe(document.body,{childList:true,subtree:true});
+  return ()=>{stop();observer.disconnect();};
+}

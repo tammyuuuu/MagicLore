@@ -30,7 +30,7 @@ export function resolveTarget(fields) {
   if (!result.utc) throw Error(result.status==='ambiguous'?'当地时间重复，请选择或填写偏移 '+result.candidates.map(c=>c.offset).join(' 或 '):result.status==='gap'?'当地时间处于夏令时跳过区间，请重新选择。':'目标日期、时间或时区偏移无效。');
   return checked(new Date(result.utc));
 }
-function fromInstant(instant,zone) {
+export function fromInstant(instant,zone) {
   const fields=wallFields(checked(instant),zone);
   const candidates=/^[+-]/.test(zone)?[]:resolveWallTime(fields.date,fields.time,{iana:zone}).candidates;
   const matching=candidates.length>1 && candidates.find(c=>Math.abs(Date.parse(c.utc)-instant)<1000);

@@ -1321,7 +1321,7 @@ const {julianTimes}=__require("src/vedic/astronomy.js");
 const {chartDataHTML}=__require("src/western/chartViews.js");
 const {planetDetails}=__require("src/western/planetDetails.js");
 const {natalReading,natalFocus,transitReading,transitFocus,readingHTML,readingNote}=__require("src/western/interpretation.js");
-const {calculateWesternChart,calculateWesternTransit}=__require("src/western/calculateWesternChart.js");
+const {PLANETS,calculateWesternChart,calculateWesternTransit}=__require("src/western/calculateWesternChart.js");
 const {scanFinanceWindows}=__require("src/western/financeWindows.js");
 const {transitThemes}=__require("src/western/transitThemes.js");
 const {calculateRelocation,relocationNarrative}=__require("src/western/relocation.js");
@@ -1419,6 +1419,10 @@ window.magiccatAstrology={
  relocationThemes(result){return relocationNarrative(result);},
 
  getInput:readInput,
+ eventTargets(input){
+   const base=calculateWesternChart(input);
+   return [...base.planets.filter(p=>PLANETS.includes(p.name)),{name:'MC',longitude:base.mc}].map(({name,longitude})=>({name,longitude}));
+ },
  transitInterpretation(natal,target){const birth=calculateWesternChart(natal),current=calculateWesternChart(target);const themes=transitThemes(birth,current,{mode:'unified'});return readingHTML('行运 · 当前最重要的相位',themes.length?themes:[{title:'当前没有符合范围的主要相位',text:'可以比较其他日期。'}])+readingNote+'<p class="note">最多展示4个相位，按重要性星级、再按综合权重排序。星级考虑行运行星节奏、被触及的本命星体、领域关系与相位偏差，不表示吉凶。持续时间是同一相位在当前行运容许度内的本次连续区间，按行运时区显示，边界为近似值；逆行后再次进入另计。长期按日扫描、短期按小时扫描，最多前后各2年或180天。</p>';},
  draw(input,host){drawInteractive(host,calculateWesternChart(input));},
  drawTransit(natal,target,host){const overlay=document.getElementById('mwTransitView')?.value!=='standalone';drawInteractive(host,overlay?calculateWesternTransit(natal,target):calculateWesternChart(target),{natal:calculateWesternChart(natal),transit:true,overlay});if(!overlay)host.querySelector('svg').setAttribute('aria-label','独立行运盘');},

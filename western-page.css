@@ -446,6 +446,16 @@ form .western-time-controls :is(button,select){width:auto;min-height:36px;paddin
 .time-advanced summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .time-advanced label:not([hidden]){display:grid;margin:4px 0}
 .time-advanced input{width:100%;min-width:0}
+
+.event-search{margin-block:8px;color:var(--ink);min-width:0}
+.event-search summary{color:var(--accent);cursor:pointer}
+.event-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px}
+.event-filters[hidden]{display:none}
+.event-search li strong{display:block}
+.event-filters label{display:grid;min-width:0}
+.event-filters :is(input,select){min-width:0;width:100%;min-height:36px}
+.event-search button{color:var(--accent);background:var(--panel);min-height:36px;white-space:normal}
+.event-search li{margin-block:4px}
 /* Shared typography for the shell and every chart workspace.
    Keep professional layouts' sizes and line heights; unify only the typeface. */
 :root{--ui-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--heading-font:"Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;--mono-font:var(--ui-font)}

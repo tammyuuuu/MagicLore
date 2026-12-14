@@ -1,3 +1,4 @@
+import {PLANETS} from './calculateWesternChart.js';
 import {extendLayers,minorNames} from './minorBridge.js';
 import {displayOptions} from './wheelSettings.js';
 import {relationshipTables} from './relationshipTables.js';
@@ -157,6 +158,7 @@ export function showPair(host,spec,a,b,target,onTables){
       transitBase:inner,onTables,caption:'内圈关系基准盘 · 外圈行运',
       reading:(_,moon)=>'行运月亮落入'+subject+'盘第 '+moon.house+' 宫，可结合'+fields[moon.house-1]+'观察双方当前的日常节奏。'
     });
+    return ()=>({input:chartOptions(label,chart).input,targets:inner.planets.filter(p=>PLANETS.includes(p.name)).map(({name,longitude})=>({name,longitude}))});
   }else if(!rate&&family==='composite'){
     const chart=relationshipBase();
     renderDerived(host,'组合盘',chart,'回归黄道 · 对应星体、四轴及 Placidus 宫头各取黄道近中点。',{onTables});
