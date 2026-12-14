@@ -179,6 +179,10 @@ export function searchSegment(query,from,to,longitude,onSensitive){
   // Only inspect the two outer query boundaries. Off-range evaluations can
   // generate diagnostics, never events. Stop at the ephemeris margin.
   function inspectEdge(edge,direction){
+    if(bands&&kinds.includes('station')){
+      inspectMotionEdge(edge,direction,'station',60000,bands[1]);
+      inspectMotionEdge(edge,direction,'turn',DAY/4,bands[2]);
+    }
     const band=qualifiedBand??Math.max(.005,angularBand(edge));
     if(!lines.some(line=>Math.abs(arc(lon(edge)-line.value))<=band))return;
     warnNear(edge,'edge');
@@ -194,6 +198,35 @@ export function searchSegment(query,from,to,longitude,onSensitive){
       }
       previous=next;
     }
+  }
+  function inspectMotionEdge(edge,side,kind,h,band){
+    const v=u=>speed(u,h);
+    let previous=edge,velocity=v(edge);
+    if(Math.abs(velocity)>band)return;
+    // The start is inclusive. A root at the end belongs to the next query.
+    if(velocity===0&&side<0)return;
+    for(let step=1;step<=8;step++){
+      const next=edge+side*step*DAY/4;
+      if(next<candidateStart||next>=candidateEnd){
+        onSensitive(edge,{reason:'motionLimit',edge,side,kind});
+        return;
+      }
+      const nextVelocity=v(next);
+      if(velocity*nextVelocity<=0){
+        const t=root(v,Math.min(previous,next),Math.max(previous,next));
+        const rising=Math.sign(v(t+1000)-v(t-1000));
+        if(!rising||v(t+1000)*v(t-1000)>=0)return;
+        const bandWindow=motionWindow(t,v,rising,band);
+        const endpoint=bandWindow[side<0?1:0];
+        if(endpoint===null||(side<0?endpoint>=edge:endpoint<edge))
+          onSensitive(t,{reason:'motionEdge',kind,edge,side,bandWindow});
+        return;
+      }
+      if(Math.abs(nextVelocity)>=Math.abs(velocity))return;
+      previous=next;
+      velocity=nextVelocity;
+    }
+    onSensitive(edge,{reason:'motionLimit',kind,edge,side});
   }
   if(onSensitive){
     if(from===(query.start??from))inspectEdge(from,-1);

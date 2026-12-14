@@ -135,6 +135,25 @@ with sync_playwright() as pw:
  # Exercise both layers on a real relationship chart and the joint Worker.
  tab('组合行运盘','compositeTransit');p.locator('.derived-wheel svg').first.wait_for();panel=events()
  p.set_viewport_size({'width':320,'height':750})
+ mode=panel.get_by_label('搜索模式')
+ mode.select_option('candidate')
+ assert mode.evaluate("""s=>{const c=document.createElement('canvas').getContext('2d');c.font=getComputedStyle(s).font;
+ return c.measureText(s.selectedOptions[0].text).width+32<s.clientWidth}""")
+ panel.get_by_label('事件类别').select_option('station')
+ panel.get_by_label('开始日期 UTC').fill('2005-05-19')
+ panel.get_by_label('结束日期 UTC（不含）').fill('2005-05-20')
+ for name in ['Neptune','group']:
+  panel.get_by_label('行运星体').select_option(name)
+  panel.get_by_text('搜索事件',exact=True).click()
+  warning=panel.locator('details').filter(has_text='可能有未确认的临界命中').first
+  warning.locator('summary').wait_for()
+  if not warning.evaluate('d=>d.open'):warning.locator('summary').click()
+  for kind in ['模型驻点','盘面顺逆转换']:
+   assert '区间外模型时刻' in warning.get_by_text('海王星 · '+kind,exact=False).inner_text()
+  assert panel.locator('li').count()==0
+ assert '系统质心（9）' in panel.text_content()
+ shot('motion-boundary')
+ panel.get_by_label('事件类别').select_option('all')
  search_mode(panel,'candidate','group','2000-01-01','2025-01-01')
  assert ' 至 ' in panel.locator('li p').first.inner_text()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

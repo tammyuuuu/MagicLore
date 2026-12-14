@@ -45,6 +45,7 @@ export function mount(host,context,openChart){
   function date(label,t){const n=node('input');n.type='date';n.min='1800-01-02';n.max='2100-12-31';n.value=new Date(t).toISOString().slice(0,10);return field(label,n);}
   const start=date('开始日期 UTC',scene.time),end=date('结束日期 UTC（不含）',scene.time+30*DAY);
   const mode=select('搜索模式',[['regular','常规事件']]);
+  mode.parentElement.classList.add('event-mode');
   if(scene.modern)mode.add(new Option('慢行星候选时段（2000–2049）','candidate'));
   function enabledMinor(s){
     if(!s.modern)return [];
@@ -75,6 +76,7 @@ export function mount(host,context,openChart){
     updateKinds();
   };
   const note=node('details');note.append(node('summary','范围与精度'),node('p','查询以 UTC 日界分段，结果按查看时区显示。普通行星采用 Astronomy Engine 地心视黄经。模型驻点用前后 1 分钟速度差分，盘面顺逆转换沿用前后 6 小时差分。容许度边界共用时分别保留各相位记录，关系盘矩阵单格按原有顺序显示首个命中。同一时刻的星历抽样差按天体和年代分组。慢速穿越按黄经差带与局部速度估算敏感度，近驻时可能相差数小时。差带与边界外两日的检查均属经验提示。常规模式下木星、土星可查运动转换，抽样时差可达十余分钟。2000–2049 年另可查询五颗慢行星的候选时段。相位与入座沿当前运动分支求经验黄经差带的两个边界，驻点与顺逆转换分别使用对应速度差带。时段以盘上固定基准为条件，未计入出生资料或基准黄经误差。接近转向时，命中次数与先后可能改变。时段端点最多向两侧各查两日，超出时显示待确认。现代模式下，已在盘面开启的五颗特殊天体可查同年代入座，沿用冻结的 JPL 黄经。'));
+  note.append(node('p','冥王星驻点与盘面顺逆转换的候选时段按当前盘面模型及 Swiss 星历样本估计。JPL 的冥王星本体（999）与系统质心（9）可在不同时刻转向，本体参考时刻可能落在经验区间之外。'));
   const warning=node('details'),comparison=node('span');warning.hidden=true;
   const views=node('div');views.className='event-filters';
   function postFilter(title,options){
@@ -179,6 +181,16 @@ export function mount(host,context,openChart){
             const messages=new Set();
             if(data.stored===false)messages.add('本次星历仅在线可用，未保存到离线缓存。');
             for(const item of data.sensitive){
+              if(item.reason==='motionEdge'||item.reason==='motionLimit'){
+                const side=item.side<0?'起点前':'终点及其后';
+                const motion=item.kind==='turn'?'盘面顺逆转换':'模型驻点';
+                const stamp=t=>new Date(t).toISOString().slice(0,16)+' UTC';
+                const detail=item.reason==='motionEdge'
+                  ?'区间外模型时刻 '+stamp(item.t)+'，经验时段 '+item.bandWindow.map(t=>t===null?'待确认':stamp(t)).join(' 至 ')
+                  :'已达星历或搜索边界，时段待确认';
+                messages.add(names[item.body]+' · '+motion+' · 查询'+side+'可能影响本段，'+detail+'。');
+                continue;
+              }
               const type=item.reason==='outside'?'查询外极值':item.reason==='edge'?'查询边界':item.reason==='coverage'?'覆盖边缘':'查询内极值';
               const condition=item.kind==='ingress'?'入座':names[query.target.name]+' '+item.angle+'° '+({lower:'容许下界',upper:'容许上界',exact:'精确'}[item.kind]);
               messages.add(new Date(item.t).toISOString().slice(0,16)+' UTC · '+names[item.body]+' · '+type+' · '+condition+' · 条件黄经 '+item.value.toFixed(5)+'°，经验差带 '+item.band+'°，命中次数或时刻待确认。');

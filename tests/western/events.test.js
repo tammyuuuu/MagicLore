@@ -9,6 +9,23 @@ import {eventKinds} from '../../src/western/events/availability.js';
 const start=Date.UTC(2024,0,1);
 const q={body:'Mercury',target:{name:'Sun',longitude:0},kinds:['aspect','ingress','station'],angles:[0],orbs:{0:1}};
 const offset=f=>t=>f((t-start)/DAY);
+test('68 frozen motion windows warn across UTC midnight while outside model roots stay excluded',()=>{
+ const fixtures=JSON.parse(readFileSync(new URL('./g32d-windows.json',import.meta.url)));
+ assert.equal(fixtures.length,68);
+ assert.equal(fixtures.filter(row=>row[6]).length,9);
+ for(const [body,kind,from,t,left,right,reference] of fixtures){
+   const end=from+DAY, calls=[];
+   const rows=searchSegment({body,mode:'candidate',start:from,end,kinds:['station']},from,end,
+     u=>tropicalLongitude(body,new Date(u)),(epoch,data)=>calls.push({epoch,...data}));
+   assert.equal(rows.length,0);
+   if(reference)assert.ok(from<=Date.parse(reference)&&Date.parse(reference)<end);
+   const hit=calls.find(w=>w.reason==='motionEdge'&&w.kind===kind);
+   assert.ok(hit,body+' '+kind+' '+new Date(from).toISOString());
+   // Floating-point speed zeros may be flat over a few neighbouring seconds.
+   assert.ok(Math.abs(hit.epoch-t)<5000);
+   assert.ok(Math.abs(hit.bandWindow[0]-left)<5000&&Math.abs(hit.bandWindow[1]-right)<5000);
+ }
+});
 test('qualification gates distinguish legacy motion, slow candidates and minor ingresses',()=>{
  assert.deepEqual(eventKinds('regular','Saturn'),['station']);
  assert.deepEqual(eventKinds('regular','Neptune'),[]);
