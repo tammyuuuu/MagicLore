@@ -17,8 +17,8 @@ const paths=[
  ['幕后能力需要找到现实出口','收入连接幕后准备、独处研究和支出安排。深度准备可能形成能力，但若长期停留在内部投入，回报也容易难以看见；需要找到让成果进入现实服务或作品的出口。']
 ];
 const skills={Sun:'负责方向、组织推进与承担核心职责',Moon:'理解需要、照顾与回应变化',Mars:'执行、技术实践与主动解决问题',Mercury:'写作、分析、信息整理与沟通',Jupiter:'教学、写作、咨询或知识服务',Venus:'设计、审美、协调与关系服务',Saturn:'长期训练、流程建设与稳定交付'};
-export function horaNarrative(chart){
- const d=calculateHora(chart),by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+export function horaNarrative(chart,d=calculateHora(chart)){
+ const by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
  const name=p=>GRAHA_METADATA[p.name].chineseName,hora=p=>p.sign==='Leo'?'太阳时分':'月亮时分';
  const second=by[getRashiMetadata(chart.houses[1].sign).ruler],eleventh=by[getRashiMetadata(chart.houses[10].sign).ruler],source=old[second.name];
  const companions=chart.grahas.filter(p=>p.bhava===source.bhava&&p.name!==source.name),sameLord=second.name===eleventh.name;

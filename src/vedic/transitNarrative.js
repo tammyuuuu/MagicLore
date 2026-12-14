@@ -25,8 +25,8 @@ export function vedicTransitWindow(result,planetName){
  const format=ms=>new Date(ms+minutes*60000).toISOString().slice(0,16).replace('T',' ');
  return {start:format(start.time),end:format(end.time),startUtc:start.time,endUtc:end.time,truncated:start.truncated||end.truncated,days:Math.max(1,Math.round((end.time-start.time)/86400000)),offset,planet:planetName};
 }
-export function vedicTransitNarrative(natalInput,target){
- const result=calculateVedicTransit(natalInput,target),birth=buildReadingStructure(result.natal),transit=result.transit,aspects=buildGrahaAspects(transit);
+export function vedicTransitNarrative(natalInput,target,result=calculateVedicTransit(natalInput,target)){
+ const birth=buildReadingStructure(result.natal),transit=result.transit,aspects=buildGrahaAspects(transit);
  const cards=birth.houses.map((house,i)=>{
   const [area,subtitle,meaning,action]=themes[i],placed=transit.grahas.filter(p=>p.bhava===house.house),incoming=aspects.filter(a=>a.targetHouse===house.house);
   const score=placed.reduce((s,p)=>s+weights[p.name],0)+incoming.reduce((s,a)=>s+weights[a.source]*.5,0)+placed.filter(p=>p.name===house.lord).length*3;
@@ -46,7 +46,7 @@ export function vedicTransitNarrative(natalInput,target){
  const period=result.natal.dasha.timeline.find(p=>new Date(result.current.utc)>=new Date(p.start)&&new Date(result.current.utc)<new Date(p.end));
  return {cards,period:period?`${name(period.lord)}大运`:null};
 }
-export function vedicTransitHTML(natal,target){
- const report=vedicTransitNarrative(natal,target),text=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+export function vedicTransitHTML(natal,target,result){
+ const report=vedicTransitNarrative(natal,target,result),text=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
  return '<section class="vedic-theme-reading vedic-transit-reading"><h2>行运 · 当前最重要的生活主题</h2><p class="theme-evidence">'+text(`行运时刻：${target.date} ${target.time} · UTC${target.timezoneOffset||natal.timezoneOffset}`)+'</p><p>'+text(`先看**${report.cards.map(c=>c.title.split(' · ')[0]).join('、')}**。${report.period?'这一天处于本命'+report.period+'；大运说明背景，不能把同一行运对所有人的含义等同。':''}`)+'</p><div class="vedic-theme-grid">'+report.cards.map(c=>'<article class="vedic-theme-card"><h3>'+text(c.title)+'</h3><div class="theme-stars">'+c.meta+'</div><p class="theme-window">'+text(`${c.window.start} — ${c.window.end} · 约${c.window.days}天${c.window.truncated?'（扫描边界）':''}`)+'</p><p>'+text(`主要时间配置：${c.focus}`)+'</p><div class="theme-evidence">'+text(c.evidence)+'</div>'+c.paragraphs.map(p=>'<p>'+text(p)+'</p>').join('')+'</article>').join('')+'</div><p class="note">按慢行九曜、落宫与照射的权重选择前4个主题。行运落宫以本命上升的整宫制计算，照射沿用当前印占规则；卡片日期为主导九曜本次连续停留在该星座期间，对应落宫或照射的持续背景；起止近似到1小时，使用所选UTC偏移。其他同宫星体、接近本命星的时间可能更短。逆行后重新进入另算，最多前后扫描4年（月亮7天）。罗睺计都只按落宫解读。</p></section>';
 }

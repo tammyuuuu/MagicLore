@@ -1,3 +1,6 @@
+import {attachWorkbench} from './vargaWorkbench.js';
+import {periodControls} from './dashaSelection.js';
+import {transitWorkbench} from './transitWorkbench.js';
 import {calculateHora} from '../hora.js';
 import {horaNarrative} from '../horaNarrative.js';
 import {calculateDasamsa} from '../dasamsa.js';
@@ -16,9 +19,10 @@ import {createDetailReader} from './detailReader.js';
 import {formatDms} from '../zodiac.js';
 
 const $=id=>document.getElementById(id),isoDate=value=>new Date(value).toISOString().slice(0,10);
-let selectedVarga='D1';
+let selectedVarga='D1',selectedChart,workspace,selectPeriod;
+const divisions=new Map();
 let chart=null,reading=null,interpretation=null,firstRender=true,summarySelection={type:'house',id:1};
-const reader=createDetailReader({getReading:()=>reading,getInterpretation:()=>interpretation,getContextVersion:()=>`${chart.ayanamsaMode}:${chart.input.nodeType}:${chart.ayanamsa}`});
+const reader=createDetailReader({getReading:()=>reading,getInterpretation:()=>interpretation,getContextVersion:()=>JSON.stringify([document.querySelector('.mc-person-row select')?.value,+chart.utc,chart.ayanamsaMode,chart.input.nodeType,chart.lagna.siderealLongitude])});
 
 document.querySelector('.legend').innerHTML=GRAHA_ORDER.map(name=>`<span><b>${GRAHA_METADATA[name].abbreviation}</b> ${GRAHA_METADATA[name].chineseName}</span>`).join('');
 $('readingGuide').innerHTML=`<div class="guide-grid">${D1_READING_STEPS.map((step,index)=>`<div><h3>${['一','二','三','四'][index]}、${step.title}</h3><p>${step.description}</p></div>`).join('')}</div><div class="formula">${D1_READING_FORMULA.map(item=>`<b>${item.term}</b>：${item.meaning}`).join(' × ')}</div>`;
@@ -34,7 +38,7 @@ function renderGrahas(){$('grahaList').innerHTML=GRAHA_ORDER.map(name=>{const it
 function renderDasha(){
  const now=new Date(),birth=new Date(chart.utc),safe=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
  const periods=chart.dasha.timeline.map(period=>{
- const isBirth=birth>=period.start&&birth<period.end,isCurrent=now>=period.start&&now<period.end;
+ const isBirth=birth>=period.start&&birth<period.end,isCurrent=now>=birth&&now>=period.start&&now<period.end;
  const p=reading.planets.find(p=>p.name===period.lord),name=p.meta.chineseName,area=themes[p.house-1],house=reading.houses[p.house-1],dispositor=reading.planets.find(x=>x.name===house.lord);
  const ruled=p.ruledHouses.map(h=>`**第${h}宫 · ${themes[h-1][0]}**`).join('、');
  const opposite=reading.planets.find(x=>x.name===(p.name==='Rahu'?'Ketu':'Rahu'));
@@ -54,18 +58,27 @@ function renderDasha(){
 function renderOverview(){
  const panel=$('selectionPanel');panel.classList.remove('vedic-theme-overview');panel.classList.add('vedic-varga-switch');
  panel.innerHTML='<h3>切换星盘</h3><div class="vedic-varga-buttons"><button type="button" data-varga="D1">D1 · 本命盘</button><button type="button" data-varga="D2">D2 · 财富分盘</button><button type="button" data-varga="D9">D9 · 九分盘</button><button type="button" data-varga="D10">D10 · 十分盘</button></div><p class="varga-description"></p>';
- panel.querySelectorAll('[data-varga]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.varga===selectedVarga));button.onclick=()=>{selectedVarga=button.dataset.varga;renderSelectedChart();renderOverview();renderThemes();};});
- panel.querySelector('.varga-description').textContent=selectedVarga==='D2'?'D2 · Hora。太阳—月亮时分法；查看资源积累与运用，下方显示D2解读。':selectedVarga==='D10'?'D10 · Dasamsa。查看事业与专业发展，下方显示D10解读，并与D1对照。':selectedVarga==='D9'?'D9 · Navamsa。由同一出生时刻的九曜及上升位置计算。下方显示D9九分盘解读，并与D1对照。':'D1 · Rashi。查看出生时刻的本命宫位；点击宫位或九曜可跳转下方生活主题。';
+ panel.querySelectorAll('[data-varga]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.varga===selectedVarga));button.onclick=()=>changeDivision(button.dataset.varga);});
+ panel.querySelector('.varga-description').textContent=selectedVarga==='D2'?'D2 · Hora。太阳—月亮时分法；查看资源积累与运用，下方显示D2解读。':selectedVarga==='D10'?'D10 · Dasamsa。查看事业与专业发展，下方显示D10解读，并与D1对照。':selectedVarga==='D9'?'D9 · Navamsa。由同一出生时刻的九曜及上升位置计算。下方显示D9九分盘解读，并与D1对照。':'D1 · Rashi。查看出生时刻的本命宫位；点击宫位或九曜可定位对应参数。';
+}
+function changeDivision(key){
+ if(selectedVarga===key)return;
+ selectedVarga=key;renderSelectedChart();renderOverview();renderThemes();
 }
 function renderSelectedChart(){
- const selected=selectedVarga==='D2'?calculateHora(chart):selectedVarga==='D10'?calculateDasamsa(chart):selectedVarga==='D9'?calculateNavamsa(chart):chart;
- renderNorthIndianChart($('d1Chart'),selected,selectedVarga==='D1'?{onSelectHouse:number=>openDetail('house',number),onSelectGraha:name=>openDetail('planet',name)}:{});
+ if(!divisions.has(selectedVarga))divisions.set(selectedVarga,selectedVarga==='D2'?calculateHora(chart):selectedVarga==='D10'?calculateDasamsa(chart):selectedVarga==='D9'?calculateNavamsa(chart):chart);
+ const selected=selectedChart=divisions.get(selectedVarga);
+ renderNorthIndianChart($('d1Chart'),selected,{
+   onSelectHouse:h=>workspace?workspace.show('house',h,true):selected===chart&&openDetail('house',h),
+   onSelectGraha:n=>workspace?workspace.show('planet',n,true):selected===chart&&openDetail('planet',n)
+ });
+ workspace?.update(chart,selected);
  $('d1Chart').closest('section').querySelector('h2').textContent=selectedVarga==='D2'?'D2 · 财富分盘（太阳—月亮时分法）':selectedVarga==='D10'?'D10 · 十分盘':selectedVarga==='D9'?'D9 · 九分盘':'D1 · 本命盘';
  $('lagnaSummary').textContent=`${selected.lagna.sign} ${formatDms(selected.lagna.siderealLongitude)}`;
- $('lagnaSummary').parentElement.lastChild.textContent=selectedVarga==='D2'?'。九曜集中在狮子座和巨蟹座，是本页时分法的正常结果。':selectedVarga==='D10'?'。下方显示D10事业与专业发展的解读。':selectedVarga==='D9'?'。当前显示D9九分盘，下方显示D9九分盘解读。':'。点击宫位或九曜，跳转到对应的生活主题解读。';
+ $('lagnaSummary').parentElement.lastChild.textContent=selectedVarga==='D2'?'。九曜集中在狮子座和巨蟹座，是本页时分法的正常结果。':selectedVarga==='D10'?'。下方显示D10事业与专业发展的解读。':selectedVarga==='D9'?'。当前显示D9九分盘，下方显示D9九分盘解读。':'。点击宫位或九曜，定位对应参数。';
 }
 function renderThemes(){
- const report=selectedVarga==='D2'?horaNarrative(chart):selectedVarga==='D10'?dasamsaNarrative(chart):selectedVarga==='D9'?navamsaNarrative(chart):vedicThemeNarrative(chart);let host=$('vedicThemeReading');
+ const report=selectedVarga==='D2'?horaNarrative(chart,selectedChart):selectedVarga==='D10'?dasamsaNarrative(chart,selectedChart):selectedVarga==='D9'?navamsaNarrative(chart,selectedChart):vedicThemeNarrative(chart);let host=$('vedicThemeReading');
  if(!host){host=document.createElement('section');host.id='vedicThemeReading';host.className='section vedic-theme-reading';$('result').children[0].after(host);
  for(const id of ['readingGuide','houseList','grahaList','moonName'])$(id).closest('section').hidden=true;
  const periods=$('dashaTimeline').closest('section');host.after(periods);periods.querySelector('h2').textContent='人生阶段 · 大运';periods.querySelector('p').textContent='大运是印占的人生阶段周期，不是“大好运”。每个阶段由一颗星作为主星，结合本命盘观察这一时期的生活主题。';}
@@ -75,15 +88,26 @@ function renderThemes(){
 }
 function render(){
   $('currentConvention').textContent=convention();$('birthSummary').textContent=`${chart.input.date} · ${chart.input.time} · ${chart.input.place||'手动坐标'}`;$('lagnaSummary').textContent=`${chart.lagna.sign} ${formatDms(chart.lagna.siderealLongitude)}`;
+  divisions.clear();
+  if(reader.snapshot().open)reader.close();
+  document.querySelector('.library-transit-output')?.replaceChildren();
   reading=buildReadingStructure(chart);interpretation=interpretChart(chart);reader.refresh();
   renderSelectedChart();renderHouses();renderGrahas();renderSummary(summarySelection.type,summarySelection.id);
-  const moon=reading.planets.find(item=>item.name==='Moon');$('moonName').textContent=moon.nakshatra;$('moonPada').textContent=`Pada ${moon.pada}`;$('moonPosition').textContent=`Moon · ${moon.rashi} ${formatDms(moon.longitude)} · ${moon.house}H`;renderDasha();renderThemes();$('result').hidden=false;
+  const moon=reading.planets.find(item=>item.name==='Moon');$('moonName').textContent=moon.nakshatra;$('moonPada').textContent=`Pada ${moon.pada}`;$('moonPosition').textContent=`Moon · ${moon.rashi} ${formatDms(moon.longitude)} · ${moon.house}H`;renderDasha();selectPeriod=periodControls($('dashaTimeline'),chart,n=>{
+    changeDivision('D1');workspace?.show('planet',n,true);
+  });renderThemes();$('result').hidden=false;
   const oldInterpretation=$('house1Interpretation');if(oldInterpretation)oldInterpretation.remove();
   if(firstRender){$('result').scrollIntoView({behavior:'smooth',block:'start'});firstRender=false;}
 }
 function calculate(event){event?.preventDefault();$('formError').textContent='';try{chart=calculateVedicChart({date:$('birthDate').value,time:$('birthTime').value,place:$('birthPlace').value,latitude:Number($('latitude').value),longitude:Number($('longitude').value),timezoneOffset:$('timezone').value},{ayanamsaMode:$('ayanamsaMode').value,nodeType:$('nodeType').value});render();}catch(error){$('formError').textContent=String(error.message||error);}}
 $('birthForm').addEventListener('submit',calculate);$('ayanamsaMode').addEventListener('change',()=>{$('settingNotice').hidden=false;calculate();});$('nodeType').addEventListener('change',calculate);$('guideToggle').addEventListener('click',()=>{$('readingGuide').hidden=!$('readingGuide').hidden;});calculate();
 window.magiccatAstrology={
+ attachWorkbench(ui){
+   workspace=attachWorkbench(ui,{change:changeDivision,period:n=>selectPeriod(n),read:h=>openDetail('house',h)});
+   workspace.update(chart,selectedChart);
+   return {clear:()=>workspace.clear(),origin:n=>{changeDivision('D1');workspace.show('planet',n,true);}};
+ },
+ transitWorkbench,
  transitInterpretation(natal,target){return vedicTransitHTML(natal,target);},
  transitPositions(natal,target){return calculateVedicTransit(natal,target).transit.grahas.map(p=>({name:GRAHA_METADATA[p.name].chineseName,longitude:p.siderealLongitude,retrograde:p.retrograde,house:p.bhava}));},
  draw(input,host){renderNorthIndianChart(host,calculateVedicChart(input,{ayanamsaMode:input.ayanamsaMode,nodeType:input.nodeType}));},

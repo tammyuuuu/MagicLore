@@ -4,8 +4,8 @@ import {GRAHA_METADATA} from './metadata/grahas.js';
 const field=['主动判断与个人担当','资源、报酬与能力积累','表达、技能练习与信息交流','工作基础、环境与稳定支持','创造、规划与独立判断','日常任务、服务与竞争','客户、合作与协商','研究、共享资源与变化处理','学习、指导与专业原则','职责、职业位置与成果呈现','团队、支持网络与成果回收','幕后准备、独立研究与精力恢复'];
 const action=['明确自己能决定和承担的部分','让工作成果与报酬条件有清楚的对应','积累能展示的作品、文档与沟通能力','建立可以持续工作的环境与支持','将想法整理为能执行的方案','改善任务流程，兼顾质量与投入','说清客户期待、合作分工与交付标准','为复杂任务保留研究与核对的时间','通过学习与指导形成稳定的专业判断','明确职责、评价标准和成果归属','经营可信的合作网络，追踪实际成果','为准备、复盘和休息留出时间'];
 const subtitles=['让主动担当形成专业位置','让能力与现实回报相接','靠表达与技能打开工作路径','先建立稳定的工作基础','把创意落实为可执行的方案','在任务与服务中积累能力','通过合作与客户关系落实事业','用深度研究应对复杂变化','让学习与专业原则支撑方向','把职责做成看得见的成果','让团队支持形成实际收获','幕后准备也是专业的一部分'];
-export function dasamsaNarrative(chart){
- const d=calculateDasamsa(chart),by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+export function dasamsaNarrative(chart,d=calculateDasamsa(chart)){
+ const by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
  const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
  const lord=h=>by[getRashiMetadata(d.houses[h-1].sign).ruler],career=lord(10),self=lord(1),natalCareer=by[getRashiMetadata(chart.houses[9].sign).ruler];
  const evidence=p=>`${name(p)}：D1${sign(old[p.name])}第${old[p.name].bhava}宫 → D10${sign(p)}第${p.bhava}宫`;

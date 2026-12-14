@@ -1,0 +1,16 @@
+/* Linked Jyotish parameters on the existing single and pair workspaces. */
+body .vj-action{font:inherit;color:var(--accent);background:transparent;border:1px solid var(--line);border-radius:5px;width:auto;min-height:30px;margin:2px;padding:2px 5px;cursor:pointer}
+body .vj-selected{outline:2px solid var(--accent);outline-offset:-2px}
+.vj-facts:empty,.vj-evidence[hidden]{display:none}
+.vj-facts,.vj-evidence,.vj-period,.vj-transit output{display:block;min-width:0;overflow-wrap:anywhere}
+.vj-period{position:sticky;top:0;z-index:2;background:var(--panel);padding:4px}
+.vj-period output{display:block;font-weight:600}
+.vj-period input,.vj-evidence select{max-width:100%;min-height:32px}
+.vj-evidence p,.vj-facts p{margin:.3em 0}
+.vj-transit{min-width:0}
+.vj-transit details{max-width:100%;overflow-x:auto}
+.vj-transit .chart-paper{margin:auto}
+.vm-planet-scroll{max-width:100%;overflow-x:auto}
+.pair-evidence[data-topic=koota] .pair-scroll table{min-width:490px}
+.pair-evidence .vj-action{white-space:normal;word-break:normal}
+.pair-evidence[data-topic=koota] td:nth-child(4) button{white-space:nowrap}

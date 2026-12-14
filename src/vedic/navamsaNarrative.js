@@ -4,8 +4,8 @@ import {getRashiMetadata} from './metadata/rashis.js';
 const context=['自主选择与边界','收入、安全感与资源积累','表达、学习与日常交流','家庭、居住与情绪归属','创造、兴趣与教育投入','日常分工、服务与习惯','一对一沟通与共同承诺','共享资金、信任与共同承担','信念、学习与未来方向','现实责任、工作安排与社会角色','朋友、共同目标与支持网络','独处、休息与幕后付出'];
 const practice=['保留个人空间，讲清彼此的边界','谈清收入、支出与安全感需要','及时沟通细节，避免靠猜维持默契','商量居住安排、家庭分工与照顾方式','给共同兴趣、创造和教育留出投入','把日常分工与休息安排成可以持续的习惯','定期确认承诺与预期，给彼此回应的机会','说清共同资金与责任，逐步建立信任','讨论彼此的信念与未来方向','协调工作、时间与责任，而不是只说会照顾对方','保留朋友感与共同目标，也尊重各自的社交连接','允许独处与恢复，并让幕后付出被看见'];
 const heading=['关系需要保留自主空间','安全感需要共同建设','沟通细节影响相处','归属感要落到共同生活','共同兴趣让关系有生命力','稳定来自日常分工','承诺需要持续沟通','信任需要明确共同承担','共同方向比一时默契更重要','喜欢需要落实为责任','朋友感支撑长期连接','亲近也需要独处空间'];
-export function navamsaNarrative(chart){
- const d9=calculateNavamsa(chart),by=Object.fromEntries(d9.grahas.map(p=>[p.name,p])),birth=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+export function navamsaNarrative(chart,d9=calculateNavamsa(chart)){
+ const by=Object.fromEntries(d9.grahas.map(p=>[p.name,p])),birth=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
  const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
  const ascLord=by[getRashiMetadata(d9.lagna.sign).ruler],ruler=by[getRashiMetadata(d9.houses[6].sign).ruler],venus=by.Venus,jupiter=by.Jupiter;
  const positions=p=>`${name(p)}：D1${sign(birth[p.name])}第${birth[p.name].bhava}宫 → D9${sign(p)}第${p.bhava}宫`;

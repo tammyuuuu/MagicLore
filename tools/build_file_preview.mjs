@@ -39,7 +39,8 @@ const pageStyles={
   "vedic_relations",
   "vedic_interpretation",
   "vedic_reader",
-  "vedic_house_fullscreen"
+  "vedic_house_fullscreen",
+  "vedic-links"
  ],
  "life-page": [
   "library_home",
@@ -49,6 +50,7 @@ const pageStyles={
   "typography"
  ],
  "pair-page": [
+  "vedic-links",
   "western",
   "mobile",
   "home",

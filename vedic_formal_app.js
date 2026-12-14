@@ -4,42 +4,15 @@
 const __factories=Object.create(null),__cache=Object.create(null);
 function __define(id,factory){__factories[id]=factory;}
 function __require(id){if(__cache[id])return __cache[id];const exports={};__cache[id]=exports;if(!__factories[id])throw new Error('Missing bundled module: '+id);__factories[id](exports,__require);return exports;}
-__define("src/vedic/zodiac.js",function(exports,__require){
-const SIGNS=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
-const normalizeLongitude=value=>((Number(value)%360)+360)%360;
-
-function splitLongitude(value){
-  const longitude=normalizeLongitude(value);
-  const signIndex=Math.floor(longitude/30);
-  const inSign=longitude-signIndex*30;
-  let degree=Math.floor(inSign),arcminute=Math.floor((inSign-degree)*60);
-  let arcsecond=Math.round((((inSign-degree)*60)-arcminute)*60);
-  if(arcsecond===60){arcsecond=0;arcminute++;}
-  if(arcminute===60){arcminute=0;degree++;}
-  if(degree===30)return {longitude,signIndex:(signIndex+1)%12,sign:SIGNS[(signIndex+1)%12],degree:0,arcminute:0,arcsecond:0,inSignDegrees:0};
-  return {longitude,signIndex,sign:SIGNS[signIndex],degree,arcminute,arcsecond,inSignDegrees:inSign};
+__define("src/vedic/metadata/rulers.js",function(exports,__require){
+const RASHI_RULERS={Aries:'Mars',Taurus:'Venus',Gemini:'Mercury',Cancer:'Moon',Leo:'Sun',Virgo:'Mercury',Libra:'Venus',Scorpio:'Mars',Sagittarius:'Jupiter',Capricorn:'Saturn',Aquarius:'Saturn',Pisces:'Jupiter'};
+function houseLordStructure(chart,house){
+  const houseData=chart.houses.find(item=>item.house===house),lord=RASHI_RULERS[houseData.sign],placement=chart.grahas.find(item=>item.name===lord);
+  return {house,sign:houseData.sign,lord,locatedHouse:placement?.bhava??null,placement};
 }
 
-function formatDms(value){const p=splitLongitude(value);return `${p.degree}°${String(p.arcminute).padStart(2,'0')}'${String(p.arcsecond).padStart(2,'0')}\"`;}
 
-
-Object.assign(exports,{SIGNS,normalizeLongitude,splitLongitude,formatDms});
-});
-__define("src/vedic/houses.js",function(exports,__require){
-const {SIGNS}=__require("src/vedic/zodiac.js");
-function wholeSignHouses(lagnaSignIndex){return Array.from({length:12},(_,i)=>({house:i+1,signIndex:(lagnaSignIndex+i)%12,sign:SIGNS[(lagnaSignIndex+i)%12]}));}
-function bhavaForSign(signIndex,lagnaSignIndex){return ((signIndex-lagnaSignIndex+12)%12)+1;}
-
-
-Object.assign(exports,{wholeSignHouses,bhavaForSign});
-});
-__define("src/vedic/hora.js",function(exports,__require){
-const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
-const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
-function horaLongitude(value){const lon=normalizeLongitude(value),index=Math.floor(lon/30),degree=lon-index*30,first=degree<15,solar=index%2===0?first:!first;return (solar?120:90)+(degree%15)*2;}
-function calculateHora(chart){const longitude=horaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};return {...chart,varga:'D2',horaMethod:'solar-lunar',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=horaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};}
-
-Object.assign(exports,{horaLongitude,calculateHora});
+Object.assign(exports,{RASHI_RULERS,houseLordStructure});
 });
 __define("src/vedic/metadata/grahas.js",function(exports,__require){
 const GRAHA_METADATA={
@@ -76,155 +49,181 @@ const getRashiMetadata=name=>RASHI_METADATA[name];
 
 Object.assign(exports,{RASHI_METADATA,getRashiMetadata});
 });
-__define("src/vedic/horaNarrative.js",function(exports,__require){
-const {calculateHora}=__require("src/vedic/hora.js");
+__define("src/vedic/zodiac.js",function(exports,__require){
+const SIGNS=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
+const normalizeLongitude=value=>((Number(value)%360)+360)%360;
+
+function splitLongitude(value){
+  const longitude=normalizeLongitude(value);
+  const signIndex=Math.floor(longitude/30);
+  const inSign=longitude-signIndex*30;
+  let degree=Math.floor(inSign),arcminute=Math.floor((inSign-degree)*60);
+  let arcsecond=Math.round((((inSign-degree)*60)-arcminute)*60);
+  if(arcsecond===60){arcsecond=0;arcminute++;}
+  if(arcminute===60){arcminute=0;degree++;}
+  if(degree===30)return {longitude,signIndex:(signIndex+1)%12,sign:SIGNS[(signIndex+1)%12],degree:0,arcminute:0,arcsecond:0,inSignDegrees:0};
+  return {longitude,signIndex,sign:SIGNS[signIndex],degree,arcminute,arcsecond,inSignDegrees:inSign};
+}
+
+function formatDms(value){const p=splitLongitude(value);return `${p.degree}°${String(p.arcminute).padStart(2,'0')}'${String(p.arcsecond).padStart(2,'0')}\"`;}
+
+
+Object.assign(exports,{SIGNS,normalizeLongitude,splitLongitude,formatDms});
+});
+__define("src/vedic/ui/vargaSelection.js",function(exports,__require){
+const {RASHI_RULERS}=__require("src/vedic/metadata/rulers.js");
 const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
-const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
-const contexts=['个人选择与主动担当','收入、资源与价值积累','技能、交流与持续练习','家庭、居住与生活基础','创造、兴趣与教育投入','工作任务、服务与习惯','合作、客户与共同约定','共享资金、风险与共同承担','学习、专业判断与长期原则','事业职责与成果呈现','团队、支持网络与收益','幕后投入、支出与精力恢复'];
-const paths=[
- ['主动担当形成回报','收入与个人判断、主动推动和独立承担联系较近。能够亲自负责一项任务、建立个人专业信誉，可能比只等待外部安排更符合这条线索。'],
- ['在已有资源上持续积累','收入主星回到资源领域，能力定价、资源保存与重复产出容易成为重点。财富经营更需要看已经掌握的条件怎样持续产生价值。'],
- ['通过技能与表达建立收入','第3宫强调练习、表达、传播与主动尝试。收入连接这里时，技能需要经过反复使用，并通过作品、交流或服务让别人了解，才有机会形成回报。'],
- ['生活基础参与资源积累','家庭支持、居住环境与稳定基础可能参与资源安排。这里需要区分来自生活条件的支持，与自己能够持续经营的收入能力。'],
- ['创造与判断参与价值形成','创造、规划、教育与兴趣投入可能参与收入路径。重点在于创意能否形成作品或方法；这一配置本身不意味着投机必然获利。'],
- ['通过任务与服务积累回报','收入更容易与具体任务、服务质量和解决实际问题联系起来。持续交付、专业熟练度与执行效率，是比单次灵感更直接的积累条件。'],
- ['合作与客户关系连接收入','收入路径与一对一合作、客户需要和共同约定有关。专业能力怎样被客户理解、合作中怎样分工，会影响价值能否形成现实回报。'],
- ['共同资源需要深度经营','收入连接共享资源、复杂变化与深层研究。可能涉及共同资金、研究或处理复杂问题，但收益与责任交织，需要辨明哪些资源属于自己、哪些需要共同承担。'],
- ['知识与专业判断形成价值','学习、指导与专业原则参与收入路径。知识需要形成别人可以理解和使用的判断，教育、专业服务或长期学习成果可能成为价值的载体。'],
- ['职责与职业成果连接回报','收入与职业位置、职责和成果呈现联系较强。承担什么工作、形成什么成果，以及成果怎样被评价，会共同影响能力能否获得回报。'],
- ['通过支持网络扩大成果','收入连接团队、共同目标与支持网络。可信的协作和持续的成果，可以让个人能力进入更大的交换范围；连接数量本身并不等于收益。'],
- ['幕后能力需要找到现实出口','收入连接幕后准备、独处研究和支出安排。深度准备可能形成能力，但若长期停留在内部投入，回报也容易难以看见；需要找到让成果进入现实服务或作品的出口。']
-];
-const skills={Sun:'负责方向、组织推进与承担核心职责',Moon:'理解需要、照顾与回应变化',Mars:'执行、技术实践与主动解决问题',Mercury:'写作、分析、信息整理与沟通',Jupiter:'教学、写作、咨询或知识服务',Venus:'设计、审美、协调与关系服务',Saturn:'长期训练、流程建设与稳定交付'};
-function horaNarrative(chart){
- const d=calculateHora(chart),by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
- const name=p=>GRAHA_METADATA[p.name].chineseName,hora=p=>p.sign==='Leo'?'太阳时分':'月亮时分';
- const second=by[getRashiMetadata(chart.houses[1].sign).ruler],eleventh=by[getRashiMetadata(chart.houses[10].sign).ruler],source=old[second.name];
- const companions=chart.grahas.filter(p=>p.bhava===source.bhava&&p.name!==source.name),sameLord=second.name===eleventh.name;
- const saturnTogether=companions.some(p=>p.name==='Saturn'),jupiterTogether=source.name==='Jupiter'||companions.some(p=>p.name==='Jupiter');
- const expense=old[getRashiMetadata(chart.houses[11].sign).ruler],gain=old[eleventh.name];
- const evidence=p=>`${name(p)}：D1${getRashiMetadata(old[p.name].sign).chineseName}第${old[p.name].bhava}宫 · D2${hora(p)}`;
- const earning=[
- `**第2宫代表可支配资源，第11宫代表收益与成果**。${sameLord?`两者都由${name(second)}掌管，而它落在本命**第${source.bhava}宫**，收入与收益因此连接到同一条路径：**${contexts[source.bhava-1]}**。`:`第2宫主星${name(second)}落本命**第${source.bhava}宫**，收入连接到**${contexts[source.bhava-1]}**；第11宫主星${name(eleventh)}落第${gain.bhava}宫，收益进一步联系到${contexts[gain.bhava-1]}。`}`,
- `${paths[source.bhava-1][1]}${name(second)}代表${GRAHA_METADATA[second.name].basicMeaning}，因此可以把这条路径进一步落实到**${skills[second.name]}**这类能力。它们是能够探索的表达方向，需要结合已有经验，而不是唯一的职业答案。`,
- sameLord?`因为收入与收益由同一颗星连接，**怎样形成价值与怎样扩大成果是同一条链条**。${source.bhava===3?'一项技能经过练习，整理成作品或方法，再通过表达与传播被别人使用，才可能从个人能力变成持续回报。':`在${contexts[source.bhava-1]}中形成的能力，需要能被持续使用；收益扩大也依赖这份能力是否具有可靠的实际用途。`}`:`收益主星${name(eleventh)}落第${gain.bhava}宫，说明能力形成以后，还要通过**${contexts[gain.bhava-1]}**让成果得到支持或回收。收入路径与回收路径是否衔接，是这两颗主星共同提出的问题。`
- ];
- const accumulation=[
- companions.length?`收入主星${name(second)}并非单独运作：**${companions.map(name).join('、')}与它同在第${source.bhava}宫**。${companions.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}，使${contexts[source.bhava-1]}同时承载不同的需要。`:`本命收入主星${name(second)}所在的第${source.bhava}宫没有其他九曜同宫。其星座为**${getRashiMetadata(source.sign).chineseName}**，${getRashiMetadata(source.sign).keywords.join('、')}的表达影响这份能力怎样被使用。`,
- saturnTogether&&jupiterTogether?'**木星希望拓展，土星要求训练、结构与持续承担**。两者同宫时，增长需要有可以反复使用的方法作为支撑；学习和尝试若能逐渐整理成专业流程，才更容易积累。拉扯在于：想同时开展更多事情，却也要承担打磨和维持每项工作的成本。':source.name==='Saturn'||saturnTogether?'这里有土星参与，积累更需要时间、训练与稳定交付。责任可以帮助形成专业能力，也可能占满投入；值得分清哪些承担能沉淀经验，哪些只是重复消耗。':`**${getRashiMetadata(source.sign).chineseName}**强调${getRashiMetadata(source.sign).basicQualities.join('、')}。这使收入能力带有自己的节奏：${getRashiMetadata(source.sign).element==='Fire'?'主动尝试能够打开路径，但尝试之后也需要完成和复盘。':getRashiMetadata(source.sign).element==='Earth'?'重复练习与可使用的成果有助于积累，条件改变时也需要调整原有方式。':getRashiMetadata(source.sign).element==='Air'?'信息交换与理解他人需要能促进价值形成，但想法还需要有具体交付。':'感受与回应需要能参与价值形成，也需要安排自己的精力与边界。'}`,
- `第12宫与支出、幕后投入有关，其宫主星**${name(expense)}落本命第${expense.bhava}宫**，把成本连接到${contexts[expense.bhava-1]}。${expense.bhava===source.bhava?'它与收入主星落在同一宫，意味着同一领域既可能形成回报，也会要求投入；收入增加和资源留下来并不总是同步。':'因此，收入投入与资源消耗来自不同联系，二者需要分别理解。'}`
- ];
- return {overview:[`这张盘的财富主线是**${paths[source.bhava-1][0]}**。${sameLord?`收入与收益由同一颗${name(second)}连接，下面将它们合并展开。`:`收入主星${name(second)}与收益主星${name(eleventh)}分别连接能力形成和成果回收。`}`, '本页D2采用太阳—月亮时分法，星体只归入狮子座或巨蟹座。下面先用D1的财富主星解释实际路径，再以D2归属补充；时分数量不作为贫富评分。'],cards:[
- {house:2,importance:10,stars:5,title:'财富路径 · '+paths[source.bhava-1][0],evidence:'D1第2宫主星'+evidence(second)+(sameLord?' · 同时掌管第11宫':' · 第11宫主星'+evidence(eleventh)),paragraphs:earning},
- {house:source.bhava,importance:8,stars:4,title:'积累条件 · '+(saturnTogether&&jupiterTogether?'拓展需要长期训练作支撑':source.name==='Saturn'||saturnTogether?'持续承担怎样沉淀为能力':'让投入形成可以重复使用的成果'),evidence:`D1第${source.bhava}宫：${[source,...companions].map(name).join('、')} · 第12宫主星${name(expense)}第${expense.bhava}宫`,paragraphs:accumulation},
- {house:1,importance:6,stars:3,title:'D2补充 · '+(second.sign===by.Saturn.sign?'资源的形成与保存需要同向配合':'主动建设与资源保存需要兼顾'),evidence:[second,by.Saturn,by.Venus].filter((p,i,ps)=>ps.findIndex(q=>q.name===p.name)===i).map(evidence).join(' · '),paragraphs:[
- `${name(second)}在D2归入**${hora(second)}**。${second.sign==='Leo'?'太阳时分象征主动承担与价值表达，可以补充前面所说的收入路径：自己的能力需要有清楚的表达和实际行动。':'月亮时分象征支持与资源保存，可以补充前面所说的收入路径：能力投入也需要得到稳定条件的支持。'}`,
- `土星归入**${hora(by.Saturn)}**，金星归入**${hora(by.Venus)}**。${second.sign!==by.Saturn.sign?'收入主星与土星的归属不同，可以把它理解为主动拓展与维持稳定之间需要协调；这种协调仍要回到本命同宫、落宫和现实投入去核对。':'收入主星与土星归属相同，但回报形成与持续承担仍是不同需要，不能仅凭相同归属判断结果。'}金星补充满足与价值偏好，资源增长以后怎样使用，也会影响积累是否留下来。`,
- '这套D2归属能补充资源表达，却不能单独确定收入来源、财富金额或发财日期。前两项中的宫主联系与同宫关系，才是这里具体财富路径的主要依据。']}
- ]};
+const {RASHI_METADATA}=__require("src/vedic/metadata/rashis.js");
+const {formatDms}=__require("src/vedic/zodiac.js");
+
+const grahaLabel=name=>GRAHA_METADATA[name]?.chineseName||name;
+const signLabel=sign=>RASHI_METADATA[sign]?.chineseName||sign;
+
+// Derived calculation objects also carry natal metadata. Only project fields
+// whose provenance matches the displayed division into the interactive view.
+function placement(chart,name,layer='natal'){
+  const g=chart.grahas.find(x=>x.name===name);
+  if(!g)return null;
+  const division=chart.varga||'D1';
+  return {name,division,layer,house:g.bhava,sign:g.sign,longitude:g.siderealLongitude,
+    lord:RASHI_RULERS[g.sign],
+    natalNakshatra:division==='D1'&&layer==='natal'?g.nakshatra:null,
+    transitNakshatra:division==='D1'&&layer==='transit'?g.nakshatra:null,
+    projectedNakshatra:null,
+    dignity:division==='D1'?g.dignity:null,retrograde:division==='D1'?g.retrograde:null};
+}
+function placementText(chart,name,layer='natal'){
+  const p=placement(chart,name,layer);if(!p)return '';
+  const star=p.natalNakshatra||p.transitNakshatra;
+  const dignity={'Own Sign':'本垣',Exaltation:'擢升',Debilitation:'落陷'}[p.dignity];
+  return [p.division,grahaLabel(name),signLabel(p.sign)+' '+formatDms(p.longitude),p.house+'宫',
+    '宫主 '+grahaLabel(p.lord),star&&star.name+' · Pada '+star.pada,dignity].filter(Boolean).join(' · ');
+}
+function ascendantText(chart){
+  return (chart.varga||'D1')+' 上升 · '+signLabel(chart.lagna.sign)+' '+formatDms(chart.lagna.siderealLongitude)+' · 第1宫';
+}
+function houseText(chart,number){
+  const house=chart.houses.find(h=>h.house===number);if(!house)return '';
+  const occupants=chart.grahas.filter(g=>g.bhava===number).map(g=>grahaLabel(g.name));
+  return [(chart.varga||'D1')+' 第'+number+'宫',signLabel(house.sign),'宫主 '+grahaLabel(RASHI_RULERS[house.sign]),occupants.join('、')||'无星'].join(' · ');
+}
+function action(text,kind,value){
+  const b=document.createElement('button');b.type='button';b.className='vj-action';b.textContent=text;
+  b.dataset.kind=kind;b.dataset.value=String(value);return b;
+}
+function markDiagram(host,house,name){
+  for(const node of host.querySelectorAll('.vj-selected'))node.classList.remove('vj-selected');
+  if(house)host.querySelector('[data-house="'+house+'"]')?.classList.add('vj-selected');
+  if(name)host.querySelector('[data-graha="'+name+'"]')?.classList.add('vj-selected');
 }
 
-Object.assign(exports,{horaNarrative});
+Object.assign(exports,{grahaLabel,signLabel,placement,placementText,ascendantText,houseText,action,markDiagram});
 });
-__define("src/vedic/dasamsa.js",function(exports,__require){
-const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
-const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
-function dasamsaLongitude(value){const lon=normalizeLongitude(value),sign=Math.floor(lon/30),degree=lon-sign*30,part=Math.floor(degree/3),start=sign+(sign%2===0?0:8);return normalizeLongitude((start+part)*30+(degree-part*3)*10);}
-function calculateDasamsa(chart){const longitude=dasamsaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};return {...chart,varga:'D10',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=dasamsaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};}
+__define("src/vedic/ui/vargaWorkbench.js",function(exports,__require){
+const {placement,placementText,ascendantText,houseText,action,grahaLabel,signLabel,markDiagram}=__require("src/vedic/ui/vargaSelection.js");
+const {RASHI_RULERS}=__require("src/vedic/metadata/rulers.js");
 
-Object.assign(exports,{dasamsaLongitude,calculateDasamsa});
-});
-__define("src/vedic/dasamsaNarrative.js",function(exports,__require){
-const {calculateDasamsa}=__require("src/vedic/dasamsa.js");
-const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
-const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
-const field=['主动判断与个人担当','资源、报酬与能力积累','表达、技能练习与信息交流','工作基础、环境与稳定支持','创造、规划与独立判断','日常任务、服务与竞争','客户、合作与协商','研究、共享资源与变化处理','学习、指导与专业原则','职责、职业位置与成果呈现','团队、支持网络与成果回收','幕后准备、独立研究与精力恢复'];
-const action=['明确自己能决定和承担的部分','让工作成果与报酬条件有清楚的对应','积累能展示的作品、文档与沟通能力','建立可以持续工作的环境与支持','将想法整理为能执行的方案','改善任务流程，兼顾质量与投入','说清客户期待、合作分工与交付标准','为复杂任务保留研究与核对的时间','通过学习与指导形成稳定的专业判断','明确职责、评价标准和成果归属','经营可信的合作网络，追踪实际成果','为准备、复盘和休息留出时间'];
-const subtitles=['让主动担当形成专业位置','让能力与现实回报相接','靠表达与技能打开工作路径','先建立稳定的工作基础','把创意落实为可执行的方案','在任务与服务中积累能力','通过合作与客户关系落实事业','用深度研究应对复杂变化','让学习与专业原则支撑方向','把职责做成看得见的成果','让团队支持形成实际收获','幕后准备也是专业的一部分'];
-function dasamsaNarrative(chart){
- const d=calculateDasamsa(chart),by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
- const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
- const lord=h=>by[getRashiMetadata(d.houses[h-1].sign).ruler],career=lord(10),self=lord(1),natalCareer=by[getRashiMetadata(chart.houses[9].sign).ruler];
- const evidence=p=>`${name(p)}：D1${sign(old[p.name])}第${old[p.name].bhava}宫 → D10${sign(p)}第${p.bhava}宫`;
- const same=p=>old[p.name].sign===p.sign?`${name(p)}在D1与D10都落${sign(p)}，${getRashiMetadata(p.sign).keywords.join('、')}的表达保持连续，可以成为职业发展的稳定线索。`:'';
- const occupants=d.grahas.filter(p=>p.bhava===10),daily=lord(6),gains=lord(11);
- const cards=[
- {house:10,stars:5,importance:12,title:'事业主线 · '+subtitles[career.bhava-1],evidence:'D10第10宫主星'+evidence(career),paragraphs:[
- `**第10宫关联职业职责与社会成果**。在这张D10里，它的宫主星${name(career)}落第${career.bhava}宫，把事业的落实连接到**${field[career.bhava-1]}**。${name(career)}代表${GRAHA_METADATA[career.name].basicMeaning}，这份能力需要通过具体工作被看见。`,
- `D1第10宫的宫主星是**${name(natalCareer)}**，它在D1落第${old[natalCareer.name].bhava}宫，在D10落第${natalCareer.bhava}宫。原先与${field[old[natalCareer.name].bhava-1]}有关的职业线索，在专业活动中进一步联系到**${field[natalCareer.bhava-1]}**。${career.name===natalCareer.name?'两盘第10宫由同一颗星掌管，职业方向和实际职责有明确的共同连接。':'D1与D10的第10宫由不同主星掌管，选择方向与实际承担工作时，需要同时照顾这两层需要。'}`,
- occupants.length?`D10第10宫有${occupants.map(p=>`**${name(p)}**`).join('、')}。${occupants.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}。这些需要容易进入职责和成果呈现，值得在岗位分工中明确各自的作用。`:`D10第10宫没有九曜直接落入，事业仍可通过宫主星的联系展开。当前更值得着手的是**${action[career.bhava-1]}**。`]},
- {house:1,stars:4,importance:9,title:'专业能力 · '+subtitles[self.bhava-1],evidence:'D10命主星'+evidence(self),paragraphs:[
- `你怎样参与工作，可以从**D10命主星${name(self)}**看起。它落第${self.bhava}宫，意味着个人投入与${field[self.bhava-1]}联系较近。${career.name===self.name?'它也掌管D10第10宫，个人担当与职业职责因此由同一颗星连接；这里补充的是怎样发挥能力，而不是另一条事业方向。':''}`,
- `本命${name(self)}在D1第${old[self.name].bhava}宫，原本参与${field[old[self.name].bhava-1]}；到D10第${self.bhava}宫，这些能力可以用于${field[self.bhava-1]}中的专业任务。${same(self)}`,
- `培养这份能力时，可以**${action[self.bhava-1]}**。让经验沉淀为作品、流程或可靠的交付，比只依赖一次表现更能支持持续发展。`]},
- {house:6,stars:4,importance:8,title:'工作方式 · 把日常任务做得可以持续',evidence:'D10第6宫主星'+evidence(daily)+' · 土星第'+by.Saturn.bhava+'宫',paragraphs:[
- `职业方向最终要进入日常任务。D10第6宫主星**${name(daily)}落第${daily.bhava}宫**，使任务、服务与竞争连接到${field[daily.bhava-1]}。工作中可以留意：时间花在哪里，哪些环节需要持续练习，以及遇到阻力时怎样调整方法。`,
- `土星代表持续承担与边界，在D10落**第${by.Saturn.bhava}宫**，让${field[by.Saturn.bhava-1]}成为需要长期经营的一部分。水星落第${by.Mercury.bhava}宫，则把沟通、分析与信息处理带到${field[by.Mercury.bhava-1]}。责任是否清楚、信息是否一致，会影响实际执行。`,
- `可以先**${action[daily.bhava-1]}**，再核对投入是否能够长期维持。可靠的工作方式需要质量、节奏与边界一起配合。`]},
- {house:11,stars:3,importance:7,title:'成果与回报 · 让付出形成可确认的收获',evidence:'D10第11宫主星'+evidence(gains),paragraphs:[
- `D10第11宫关联职业成果与支持网络，它的宫主星**${name(gains)}落第${gains.bhava}宫**，把收获连接到${field[gains.bhava-1]}。这里的收获可以是项目完成、认可、合作机会或报酬，需要和实际工作条件一起看。`,
- `第2宫主星${name(lord(2))}落D10第${lord(2).bhava}宫，补充资源与报酬的联系；第7宫主星${name(lord(7))}落第${lord(7).bhava}宫，补充客户与合作的联系。${lord(2).name===gains.name?'资源与成果由同一颗星连接，工作的价值怎样转成现实回报值得谈清。':'能力形成、成果被认可与报酬落实，是相关但需要分别确认的环节。'}`,
- `值得**${action[gains.bhava-1]}**，并说清评价标准、交付内容和回报条件。D10不单独确定职位、收入金额或升职日期；具体阶段仍需要结合D1、大运与现实机会。`]}
- ];
- return {overview:[`这张D10的事业主线连接着**${field[career.bhava-1]}**，个人能力的投入则连接着**${field[self.bhava-1]}**。下方从职业方向、专业能力、工作方式与成果回报展开，并对照D1中的相关主星。`,'D10由出生时刻计算，重点关注职业活动与社会成果。星级表示阅读顺序；大运日期沿用原来的出生月亮周期。'],cards};
+function attachWorkbench({wheel,table,planetPanel,setData,facts},api){
+  const detail=document.createElement('div');detail.className='vj-facts';detail.setAttribute('aria-live','polite');planetPanel.prepend(detail);
+  let natal,chart,intent=null,owner,revision=0;
+  function show(kind,value,scroll=false){
+    const g=kind==='planet'?placement(chart,value):null;
+    const h=g?.house??(kind==='asc'?1:Number(value)),house=chart.houses.find(item=>item.house===h);
+    if(!house||kind==='planet'&&!g)return;
+    intent=g?.name||null;
+    markDiagram(wheel,h,intent);
+    for(const r of table.rows)r.classList.toggle('vj-selected',g?r.dataset.name===intent:Number(r.dataset.house)===h);
+    detail.replaceChildren();
+    const out=document.createElement('p');out.textContent=g?placementText(chart,value):kind==='asc'?ascendantText(chart):houseText(chart,h);detail.append(out);
+    detail.append(action('第'+h+'宫','house',h),action('宫主 '+grahaLabel(RASHI_RULERS[house.sign]),'planet',RASHI_RULERS[house.sign]));
+    if(!g){for(const p of chart.grahas.filter(p=>p.bhava===h))detail.append(action(grahaLabel(p.name),'planet',p.name));}
+    if(g){
+      detail.append(action('D1 月宿与足','origin',g.name));
+      detail.append(action('查看该星大运','period',g.name));
+    }
+    if(chart===natal&&document.querySelector('[data-theme-house="'+h+'"]'))detail.append(action('对应主题解读','reading',h));
+    if(scroll){setData('planets');(table.querySelector('tr.vj-selected')||detail).scrollIntoView({block:'nearest',inline:'nearest'});}
+  }
+  function link(e){
+    const b=e.target.closest('button[data-kind]');if(!b)return;
+    const {kind,value}=b.dataset;
+    if(kind==='origin'){
+      api.change('D1');setData('planets');show('planet',value);
+      facts.open=true;const card=facts.querySelector('[data-graha-card="'+value+'"]');
+      card?.focus({preventScroll:true});card?.scrollIntoView({block:'nearest'});return;
+    }
+    if(kind==='period'){setData('dasha');api.period(value);return;}
+    if(kind==='reading'){setData('reading');api.read(Number(value));return;}
+    show(kind,value);
+    wheel.querySelector(kind==='asc'?'[data-house="1"]':kind==='house'?'[data-house="'+value+'"]':'[data-graha="'+value+'"]')?.scrollIntoView({block:'nearest'});
+  }
+  detail.onclick=link;table.onclick=link;
+  function update(base,current){
+    const person=document.querySelector('.mc-person-row select')?.value||'';
+    if(chart===current&&natal===base&&person===owner)return;
+    if(natal!==base||person!==owner)intent=null;
+    natal=base;chart=current;owner=person;
+    detail.dataset.scope=JSON.stringify(['single',person,chart.varga||'D1','natal',chart.ayanamsaMode,+chart.utc,++revision]);
+    table.replaceChildren();detail.replaceChildren();
+    function row(name,house,sign,motion){
+      const r=table.insertRow();r.dataset.name=name;r.dataset.house=house;
+      const lord=RASHI_RULERS[sign];
+      r.insertCell().append(action(name==='Lagna'?'上升 As':grahaLabel(name),name==='Lagna'?'asc':'planet',name==='Lagna'?1:name));
+      r.insertCell().textContent=signLabel(sign);r.insertCell().append(action(house+'宫','house',house));
+      r.insertCell().append(action(grahaLabel(lord),'planet',lord));r.insertCell().textContent=motion;
+    }
+    row('Lagna',1,chart.lagna.sign,'—');
+    for(const p of chart.grahas)row(p.name,p.bhava,p.sign,chart===base?(p.retrograde?'逆行':'顺行'):'—');
+    if(intent)show('planet',intent);
+  }
+  return {show,update,clear(){intent=null;detail.replaceChildren();markDiagram(wheel,null,null);for(const r of table.rows)r.classList.remove('vj-selected');}};
 }
 
-Object.assign(exports,{dasamsaNarrative});
+Object.assign(exports,{attachWorkbench});
 });
-__define("src/vedic/navamsa.js",function(exports,__require){
-const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
-const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
-function navamsaLongitude(longitude){return normalizeLongitude(longitude*9);}
-function calculateNavamsa(chart){
- const longitude=navamsaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};
- return {...chart,varga:'D9',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=navamsaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};
+__define("src/vedic/ui/dashaSelection.js",function(exports,__require){
+const {action,grahaLabel}=__require("src/vedic/ui/vargaSelection.js");
+
+function periodAt(chart,ms){
+  if(!Number.isFinite(ms)||ms<+chart.utc)return -1;
+  return chart.dasha.timeline.findIndex(p=>+p.start<=ms&&ms<+p.end);
+}
+const modelMinute=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ');
+function periodControls(host,chart,locate){
+  const periods=chart.dasha.timeline;
+  const box=document.createElement('div');box.className='vj-period';
+  box.innerHTML='<output aria-live="polite"></output><label>查询 UTC <input type="datetime-local" step="60"></label>';
+  const label=box.querySelector('output'),input=box.querySelector('input');
+  const back=action('上一运','prev',''),next=action('下一运','next',''),lord=action('定位 D1 运主','lord','');
+  box.append(back,action('此刻','now',''),next,lord,action('起运月宿','origin',''));
+  host.prepend(box);
+  let index=-1,prevIndex=-1,nextIndex=-1;
+  function select(i,browse=false){
+    index=i;box.dataset.selectedPeriod=String(i);box.dataset.query=browse?'':input.value;const p=periods[i],current=periods[periodAt(chart,Date.now())];
+    label.textContent='当前 '+(current?grahaLabel(current.lord)+'大运':'在出生后年表之外')+' · '+(browse?'浏览':'查询')+' '+(p?grahaLabel(p.lord)+' · 约 '+modelMinute(Math.max(+chart.utc,+p.start))+' 至 '+modelMinute(p.end)+' UTC'+(i===0?' · 出生时余额约 '+chart.dasha.remainingYears.toFixed(2)+' 年':''):'在出生后年表之外');
+    const sample=Date.parse(input.value+'Z');
+    prevIndex=p?i-1:sample>=+periods.at(-1).end?periods.length-1:-1;
+    nextIndex=p?i+1:sample<+chart.utc?0:-1;
+    back.disabled=!periods[prevIndex];next.disabled=!periods[nextIndex];lord.disabled=!p;
+    for(const row of host.querySelectorAll('details[data-period]')){row.open=+row.dataset.period===i;row.classList.toggle('vj-selected',row.open);}
+  }
+  function now(){const t=Date.now();input.value=modelMinute(t).replace(' ','T');select(periodAt(chart,t));}
+  input.oninput=()=>select(periodAt(chart,Date.parse(input.value+'Z')));
+  host.onclick=e=>{
+    const b=e.target.closest('button[data-kind]'),summary=e.target.closest('details[data-period]>summary');
+    if(summary){e.preventDefault();select(+summary.parentElement.dataset.period,true);return;}
+    if(!b)return;
+    if(b.dataset.kind==='now')now();
+    if(b.dataset.kind==='prev')select(prevIndex,true);
+    if(b.dataset.kind==='next')select(nextIndex,true);
+    if(b.dataset.kind==='origin')locate('Moon');
+    if(b.dataset.kind==='lord'&&periods[index])locate(periods[index].lord);
+  };
+  now();
+  return name=>{const i=periods.findIndex(p=>p.lord===name);if(i>=0)select(i,true);};
 }
 
-Object.assign(exports,{navamsaLongitude,calculateNavamsa});
-});
-__define("src/vedic/navamsaNarrative.js",function(exports,__require){
-const {calculateNavamsa}=__require("src/vedic/navamsa.js");
-const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
-const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
-const context=['自主选择与边界','收入、安全感与资源积累','表达、学习与日常交流','家庭、居住与情绪归属','创造、兴趣与教育投入','日常分工、服务与习惯','一对一沟通与共同承诺','共享资金、信任与共同承担','信念、学习与未来方向','现实责任、工作安排与社会角色','朋友、共同目标与支持网络','独处、休息与幕后付出'];
-const practice=['保留个人空间，讲清彼此的边界','谈清收入、支出与安全感需要','及时沟通细节，避免靠猜维持默契','商量居住安排、家庭分工与照顾方式','给共同兴趣、创造和教育留出投入','把日常分工与休息安排成可以持续的习惯','定期确认承诺与预期，给彼此回应的机会','说清共同资金与责任，逐步建立信任','讨论彼此的信念与未来方向','协调工作、时间与责任，而不是只说会照顾对方','保留朋友感与共同目标，也尊重各自的社交连接','允许独处与恢复，并让幕后付出被看见'];
-const heading=['关系需要保留自主空间','安全感需要共同建设','沟通细节影响相处','归属感要落到共同生活','共同兴趣让关系有生命力','稳定来自日常分工','承诺需要持续沟通','信任需要明确共同承担','共同方向比一时默契更重要','喜欢需要落实为责任','朋友感支撑长期连接','亲近也需要独处空间'];
-function navamsaNarrative(chart){
- const d9=calculateNavamsa(chart),by=Object.fromEntries(d9.grahas.map(p=>[p.name,p])),birth=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
- const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
- const ascLord=by[getRashiMetadata(d9.lagna.sign).ruler],ruler=by[getRashiMetadata(d9.houses[6].sign).ruler],venus=by.Venus,jupiter=by.Jupiter;
- const positions=p=>`${name(p)}：D1${sign(birth[p.name])}第${birth[p.name].bhava}宫 → D9${sign(p)}第${p.bhava}宫`;
- const bridge=p=>{const a=birth[p.name];return a.bhava===p.bhava?`**${name(p)}在两盘都落第${p.bhava}宫**，${context[p.bhava-1]}这条线索被重复强调。进入长期关系后，这份需要仍然值得被双方理解，并落实为共同的安排。`:`D1里的${name(p)}落**第${a.bhava}宫**，原先的表达背景是${context[a.bhava-1]}；D9中它来到**第${p.bhava}宫**，长期相处更需要面对**${context[p.bhava-1]}**。原本用于个人生活的能力，也需要参与双方的协商与共同承担。`;};
- const same=p=>p.sign===birth[p.name].sign?`${name(p)}在两盘都落**${sign(p)}**，${getRashiMetadata(p.sign).keywords.join('、')}的表达保持一致。两盘同星座称为同分；这里意味着上述表达具有连续性。`:'';
- const occupants=d9.grahas.filter(p=>p.bhava===7);
- const real=[venus,by.Mercury,by.Saturn].filter(p=>[2,4,10].includes(p.bhava));
- const realLead=real[0]||venus;
- const anchors=[ruler,venus,jupiter,ascLord].filter((p,i,ps)=>ps.findIndex(q=>q.name===p.name)===i);
- const echoes=anchors.filter(p=>p.sign===birth[p.name].sign||p.bhava===birth[p.name].bhava);
- const cards=[
- {house:7,importance:10,stars:5,title:'长期关系 · '+heading[ruler.bhava-1],evidence:`D9第7宫${getRashiMetadata(d9.houses[6].sign).chineseName} · 宫主星${positions(ruler)}`,paragraphs:[
- `**第7宫与长期伴侣、共同承诺有关**，其宫主星${name(ruler)}连接着关系怎样落实。${ruler.bhava===7?`宫主星又回到第7宫，让一对一相处本身成为关系的核心。${ruler.name==='Mercury'?'水星代表思考与交流，双方怎样说清需要、讨论分工、修正预期，会直接参与关系的经营。':'双方怎样表达需要与回应承诺，是值得持续观察的重点。'}`:`宫主星落第${ruler.bhava}宫，提示承诺的落实需要经过${context[ruler.bhava-1]}。关系能否走稳，可以从双方怎样共同处理这些实际需要来理解。`}`,
- bridge(ruler),
- occupants.length?`D9第7宫有${occupants.map(p=>`**${name(p)}**`).join('、')}参与。${occupants.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}。双方在表达这些需要时，既要让自己被理解，也需要给对方回应的空间。`: `第7宫没有九曜直接落入，宫主星仍把关系连接到具体生活。承诺的经营，可以从双方怎样回应这些生活需要开始。`,
- `日常相处中，值得**${practice[ruler.bhava-1]}**。${same(ruler)}`]},
- {house:realLead.bhava,importance:8,stars:4,title:'关系中的现实生活 · '+(['亲近与个人空间怎样兼顾','把共同开支和安全感说清','让日常交流成为习惯','共同生活需要安心的归属','给共同兴趣留出时间','日常分工需要可持续','把彼此的期待落实为安排','共同资金与信任需要透明','未来计划需要共同确认','工作与关系都需要时间','朋友和伴侣之间保留连接','让休息与幕后付出被看见'][venus.bhava-1]),evidence:[venus,...real.filter(p=>p.name!=='Venus')].map(positions).join(' · '),paragraphs:[
- ruler.name==='Venus'?`**金星同时是D9第7宫主星**，关系的承诺与亲近感因而连接到同一颗星。它落第${venus.bhava}宫，意味着共同生活里也要照顾${context[venus.bhava-1]}。这份需要怎样落实，可以从日常安排看出来。`:`**金星代表吸引、亲近与价值选择**，也关系到双方怎样感到被珍惜。${bridge(venus)}关系中的满足感，需要在共同生活中得到具体回应。`,
- ['亲近不必要求双方时时同步。例如独自做决定的范围、需要陪伴的时刻、各自保留的兴趣，都可以提前谈清。**个人空间得到尊重，才更容易主动靠近对方。**','共同生活会让收入、消费习惯和安全感变得具体。哪些开支共同承担，哪些资源各自保留，遇到变化时怎样商量，都值得建立清楚的约定。','很多误解来自消息不完整或默认对方知道。时间安排、临时变化和没有说出口的不舒服，都可以及时交流，让沟通成为日常而非冲突后的补救。','居住环境、与家人的距离、照顾彼此的方式，会影响双方是否感到安心。共同生活的基础，是让各自的归属需要都有位置。','共同生活也需要乐趣。兴趣、创作、一起学习或教育投入，可以成为持续连接的来源；喜欢的事情值得在忙碌之外保留时间。','家务、任务、休息和身体状态，是关系每天都要面对的内容。将分工安排得可以持续，并允许双方根据状态调整，比默默承担更容易保持平衡。','约定怎样相处、怎样处理分歧、哪些决定需要一起做，可以减少彼此猜测。承诺需要在这些具体安排里被反复确认。','共享资金、隐私和脆弱感都需要信任。承担多少、哪些信息必须透明、遇到困难怎样回应，可以逐步谈清，而不必一次交出所有边界。','学习、远行与未来计划可能成为共同生活的重要部分。双方是否愿意支持彼此的发展，以及方向不同时怎样协商，值得认真讨论。','工作时间、职业变动和共同责任可能影响相处。彼此是否可靠，会体现在答应的事情能否做到，以及忙碌时是否仍为关系留出时间。','朋友圈、共同目标与支持网络，可以给关系带来连接。经营共同兴趣时，也需要尊重各自的社交生活，让朋友感延续到长期相处。','独处、恢复精力和没有被看见的付出，也会影响亲近感。需要休息时可以明说，承担幕后事务时也值得被理解与回应。'][venus.bhava-1],
- real.filter(p=>p.name!=='Venus').length?`还有${real.filter(p=>p.name!=='Venus').map(p=>`**${name(p)}在D9第${p.bhava}宫**`).join('、')}参与共同资源、家庭或责任安排。${real.filter(p=>p.name!=='Venus').map(p=>p.name==='Saturn'?'土星提示责任和界限需要持续执行':'水星提示计划与分工需要说清并及时调整').join('；')}。`: `落实这些安排时，双方可以确认**哪些需要共同承担，哪些仍由个人决定**。当生活条件变化时，约定也可以重新商量。`
- ]},
- {house:jupiter.bhava,importance:7,stars:4,title:'成熟后的价值选择 · '+(['让自主判断进入承诺','让成长形成可以共享的资源','把理解变成能说清的话','让信念支持家庭归属','把积累投入创造与兴趣','让原则经得起日常实践','在关系中协商共同原则','用信任承接共同资源','寻找愿意共同走的方向','把价值落实为持续承担','把个人成长连接到共同目标','给反思与恢复留下位置'][jupiter.bhava-1]),evidence:positions(jupiter)+(ascLord.name!=='Jupiter'?' · D9命主星'+positions(ascLord):''),paragraphs:[
- `**木星代表成长、判断与价值原则**，它关系到你愿意为什么持续投入。${bridge(jupiter)}${birth.Jupiter.bhava===2&&jupiter.bhava===5?'这份积累可以进一步投入到**创造、兴趣和教育**之中；有子女时，也可能表现为对子女成长的投入。资源的意义，不只是拥有多少，还包括它能支持什么样的生活。':`你积累的理解和能力，可以进一步用于${context[jupiter.bhava-1]}中的具体选择，让认可的原则有实际的落点。`}`,
- ascLord.name==='Jupiter'?`木星也是D9的命主星，因此这条价值线索同时连接着你怎样参与长期承诺。${same(jupiter)}`:`D9命主星是**${name(ascLord)}**，落第${ascLord.bhava}宫，进一步把个人参与连接到${context[ascLord.bhava-1]}。当你认为某件事值得坚持时，也需要在这一方面留出时间与行动，使认可的价值和实际投入相配。${same(jupiter)}`,
- `金星关系到彼此相处是否满足，木星关系到双方认为什么值得坚持。金星在这张D9中连接着**${context[venus.bhava-1]}**；木星则连接着**${context[jupiter.bhava-1]}**。长期关系既需要舒服的相处，也需要共同认可的方向。讨论具体安排时，可以同时照顾当下的需要和未来愿意承担的责任。`]},
- {house:9,importance:6,stars:3,title:'D1与D9的呼应 · 把重点连起来看',evidence:echoes.length?echoes.map(p=>`${name(p)}${p.sign===birth[p.name].sign?'同星座':''}${p.bhava===birth[p.name].bhava?'同宫位':''}`).join(' · '):'第7宫主星、金星、木星与D9命主星的联系',paragraphs:[
- echoes.length?`在关系与价值相关的主星中，${echoes.map(p=>`**${name(p)}**`).join('、')}出现了同星座或同宫位的重复。${echoes.map(p=>p.bhava===birth[p.name].bhava?`${name(p)}重复强调${context[p.bhava-1]}`:`${name(p)}保持${sign(p)}的${getRashiMetadata(p.sign).keywords.join('、')}表达`).join('；')}。这些持续的需要进入关系后，仍需要明确表达，也需要在共同生活中得到位置。`:'上述主星在两盘中的星座与宫位没有直接重复。个人生活和长期关系中的需要因此呈现不同背景，双方需要协商怎样让这些需要互相配合。',
- `把前面连起来，关系的经营首先涉及**${context[ruler.bhava-1]}**，金星让彼此的满足感进入**${context[venus.bhava-1]}**，木星则把长期价值连接到**${context[jupiter.bhava-1]}**。稳定的连接，需要让这些需要落实为能共同商量、持续执行的安排。`,
- '共同生活中，可以留意三件事：承诺是否说清、付出是否被理解、未来方向是否一致。遇到分歧时，先把各自的需要说明白，再讨论怎样调整安排。']}
- ];
- return {overview:['长期关系中，**怎样回应承诺、安排共同生活，以及为哪些价值持续投入**，是这张D9的重点。第7宫主星、金星与木星分别连接着相处、满足感与长期方向。','D1与D9中的实际配置共同展开这些主题。星级表示阅读重点；两盘对照不对应某个固定年龄的转折。'],cards};
-}
-
-Object.assign(exports,{navamsaNarrative});
+Object.assign(exports,{periodAt,modelMinute,periodControls});
 });
 __define("src/vedic/astronomy.js",function(exports,__require){
 const {AstroTime,Body,Ecliptic,GeoVector,SiderealTime}=globalThis.Astronomy;
@@ -337,15 +336,13 @@ function getNakshatra(value){
 
 Object.assign(exports,{NAKSHATRAS,NAKSHATRA_SPAN,PADA_SPAN,getNakshatra});
 });
-__define("src/vedic/metadata/rulers.js",function(exports,__require){
-const RASHI_RULERS={Aries:'Mars',Taurus:'Venus',Gemini:'Mercury',Cancer:'Moon',Leo:'Sun',Virgo:'Mercury',Libra:'Venus',Scorpio:'Mars',Sagittarius:'Jupiter',Capricorn:'Saturn',Aquarius:'Saturn',Pisces:'Jupiter'};
-function houseLordStructure(chart,house){
-  const houseData=chart.houses.find(item=>item.house===house),lord=RASHI_RULERS[houseData.sign],placement=chart.grahas.find(item=>item.name===lord);
-  return {house,sign:houseData.sign,lord,locatedHouse:placement?.bhava??null,placement};
-}
+__define("src/vedic/houses.js",function(exports,__require){
+const {SIGNS}=__require("src/vedic/zodiac.js");
+function wholeSignHouses(lagnaSignIndex){return Array.from({length:12},(_,i)=>({house:i+1,signIndex:(lagnaSignIndex+i)%12,sign:SIGNS[(lagnaSignIndex+i)%12]}));}
+function bhavaForSign(signIndex,lagnaSignIndex){return ((signIndex-lagnaSignIndex+12)%12)+1;}
 
 
-Object.assign(exports,{RASHI_RULERS,houseLordStructure});
+Object.assign(exports,{wholeSignHouses,bhavaForSign});
 });
 __define("src/vedic/dignities.js",function(exports,__require){
 const {RASHI_RULERS}=__require("src/vedic/metadata/rulers.js");
@@ -607,8 +604,8 @@ function vedicTransitWindow(result,planetName){
  const format=ms=>new Date(ms+minutes*60000).toISOString().slice(0,16).replace('T',' ');
  return {start:format(start.time),end:format(end.time),startUtc:start.time,endUtc:end.time,truncated:start.truncated||end.truncated,days:Math.max(1,Math.round((end.time-start.time)/86400000)),offset,planet:planetName};
 }
-function vedicTransitNarrative(natalInput,target){
- const result=calculateVedicTransit(natalInput,target),birth=buildReadingStructure(result.natal),transit=result.transit,aspects=buildGrahaAspects(transit);
+function vedicTransitNarrative(natalInput,target,result=calculateVedicTransit(natalInput,target)){
+ const birth=buildReadingStructure(result.natal),transit=result.transit,aspects=buildGrahaAspects(transit);
  const cards=birth.houses.map((house,i)=>{
   const [area,subtitle,meaning,action]=themes[i],placed=transit.grahas.filter(p=>p.bhava===house.house),incoming=aspects.filter(a=>a.targetHouse===house.house);
   const score=placed.reduce((s,p)=>s+weights[p.name],0)+incoming.reduce((s,a)=>s+weights[a.source]*.5,0)+placed.filter(p=>p.name===house.lord).length*3;
@@ -628,8 +625,8 @@ function vedicTransitNarrative(natalInput,target){
  const period=result.natal.dasha.timeline.find(p=>new Date(result.current.utc)>=new Date(p.start)&&new Date(result.current.utc)<new Date(p.end));
  return {cards,period:period?`${name(period.lord)}大运`:null};
 }
-function vedicTransitHTML(natal,target){
- const report=vedicTransitNarrative(natal,target),text=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+function vedicTransitHTML(natal,target,result){
+ const report=vedicTransitNarrative(natal,target,result),text=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
  return '<section class="vedic-theme-reading vedic-transit-reading"><h2>行运 · 当前最重要的生活主题</h2><p class="theme-evidence">'+text(`行运时刻：${target.date} ${target.time} · UTC${target.timezoneOffset||natal.timezoneOffset}`)+'</p><p>'+text(`先看**${report.cards.map(c=>c.title.split(' · ')[0]).join('、')}**。${report.period?'这一天处于本命'+report.period+'；大运说明背景，不能把同一行运对所有人的含义等同。':''}`)+'</p><div class="vedic-theme-grid">'+report.cards.map(c=>'<article class="vedic-theme-card"><h3>'+text(c.title)+'</h3><div class="theme-stars">'+c.meta+'</div><p class="theme-window">'+text(`${c.window.start} — ${c.window.end} · 约${c.window.days}天${c.window.truncated?'（扫描边界）':''}`)+'</p><p>'+text(`主要时间配置：${c.focus}`)+'</p><div class="theme-evidence">'+text(c.evidence)+'</div>'+c.paragraphs.map(p=>'<p>'+text(p)+'</p>').join('')+'</article>').join('')+'</div><p class="note">按慢行九曜、落宫与照射的权重选择前4个主题。行运落宫以本命上升的整宫制计算，照射沿用当前印占规则；卡片日期为主导九曜本次连续停留在该星座期间，对应落宫或照射的持续背景；起止近似到1小时，使用所选UTC偏移。其他同宫星体、接近本命星的时间可能更短。逆行后重新进入另算，最多前后扫描4年（月亮7天）。罗睺计都只按落宫解读。</p></section>';
 }
 
@@ -650,13 +647,223 @@ function renderNorthIndianChart(container,chart,{onSelectHouse=()=>{},onSelectGr
     const sign=document.createElement('span');sign.className='chart-sign';sign.textContent=String(house.signIndex+1);cell.append(sign);
     if(house.house===1){const asc=document.createElement('b');asc.className='chart-asc';asc.textContent='Asc';cell.append(asc);}
     const group=document.createElement('span');group.className='chart-grahas';
-    for(const graha of grahas){const button=document.createElement('button');button.type='button';button.className='chart-graha';button.dataset.graha=graha.name;button.textContent=GRAHA_METADATA[graha.name].abbreviation+(graha.retrograde?'R':'');button.title=`${graha.name} · ${GRAHA_METADATA[graha.name].chineseName}`;button.onclick=event=>{event.stopPropagation();onSelectGraha(graha.name);};group.append(button);}
-    cell.append(group);cell.onclick=()=>onSelectHouse(house.house);cell.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelectHouse(house.house);}};frame.append(cell);
+    for(const graha of grahas){const button=document.createElement('button');button.type='button';button.className='chart-graha';button.dataset.graha=graha.name;button.textContent=GRAHA_METADATA[graha.name].abbreviation+(graha.retrograde&&(!chart.varga||chart.varga==='D1')?'R':'');button.title=`${graha.name} · ${GRAHA_METADATA[graha.name].chineseName}`;group.append(button);}
+    cell.append(group);frame.append(cell);
   }
+  frame.onclick=e=>{
+    const g=e.target.closest('[data-graha]'),h=e.target.closest('[data-house]');
+    if(g)onSelectGraha(g.dataset.graha);else if(h)onSelectHouse(Number(h.dataset.house));
+  };
+  frame.onkeydown=e=>{
+    if(e.target.matches('.chart-house')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSelectHouse(Number(e.target.dataset.house));}
+  };
   container.append(frame);return frame;
 }
 
 Object.assign(exports,{HOUSE_POSITIONS,renderNorthIndianChart});
+});
+__define("src/vedic/ui/transitWorkbench.js",function(exports,__require){
+const {calculateVedicTransit,vedicTransitHTML}=__require("src/vedic/transitNarrative.js");
+const {renderNorthIndianChart}=__require("src/vedic/renderers/northIndianChart.js");
+const {action,placementText,houseText,grahaLabel,signLabel,markDiagram}=__require("src/vedic/ui/vargaSelection.js");
+
+function transitWorkbench(natalInput,target,output,archiveId){
+  const {natal,current,transit}=calculateVedicTransit(natalInput,target);
+  const box=document.createElement('section'),plot=document.createElement('div'),controls=document.createElement('div'),readout=document.createElement('output');
+  box.className='vj-transit';plot.className='chart-paper';
+  output.dataset.generation=String(Number(output.dataset.generation||0)+1);
+  box.dataset.scope=JSON.stringify(['single','transit',archiveId||document.querySelector('.mc-person-row select')?.value,natal.ayanamsaMode,natal.input.nodeType,+natal.utc,+current.utc,output.dataset.generation]);
+  controls.append(action('本命 D1','layer','natal'),action('行运 D1','layer','transit'));
+  const params=document.createElement('details');params.innerHTML='<summary>双层行星参数</summary><table><thead><tr><th>星体</th><th>本命位置</th><th>行运位置</th><th>行运落本命宫</th></tr></thead><tbody></tbody></table>';
+  const rows=params.querySelector('tbody');
+  for(const p of current.grahas){
+    const b=natal.grahas.find(x=>x.name===p.name),r=rows.insertRow();r.insertCell().textContent=grahaLabel(p.name);
+    for(const [layer,g] of [['natal',b],['transit',p]]){
+      const btn=action(signLabel(g.sign)+' '+g.degree+'°'+g.arcminute+'′','planet',g.name);btn.dataset.layer=layer;r.insertCell().append(btn);
+    }
+    r.insertCell().textContent=transit.grahas.find(x=>x.name===p.name).bhava+'宫';
+  }
+  const reading=document.createElement('details');reading.innerHTML='<summary>详细解读</summary>';
+  reading.ontoggle=()=>{if(reading.open&&reading.children.length===1)reading.insertAdjacentHTML('beforeend',vedicTransitHTML(natalInput,target,{natal,current,transit}));};
+  let layer;
+  function draw(next){
+    if(layer===next)return;layer=next;readout.textContent='';box.dataset.layer=next;
+    for(const b of controls.children)b.setAttribute('aria-pressed',String(b.dataset.value===next));
+    for(const b of rows.querySelectorAll('.vj-selected'))b.classList.remove('vj-selected');
+    renderNorthIndianChart(plot,next==='natal'?natal:current,{onSelectHouse:h=>pick(h),onSelectGraha:n=>pick(null,n)});
+  }
+  function pick(h,name){
+    const c=layer==='natal'?natal:current;
+    const p=c.grahas.find(g=>g.name===name);
+    readout.textContent=(layer==='natal'?'本命 · ':'行运时刻 · ')+(p?placementText(c,name,layer):houseText(c,h));
+    if(p&&layer==='transit')readout.textContent+=' · 落本命第'+transit.grahas.find(g=>g.name===name).bhava+'宫';
+    markDiagram(plot,p?.bhava??h,name);
+    for(const b of rows.querySelectorAll('button'))b.classList.toggle('vj-selected',b.dataset.layer===layer&&b.dataset.value===name);
+    if(p)params.open=true;
+  }
+  box.onclick=e=>{const b=e.target.closest('.vj-action');if(!b)return;if(b.dataset.kind==='layer')draw(b.dataset.value);else{draw(b.dataset.layer);pick(null,b.dataset.value);}};
+  box.append(controls,plot,readout,params,reading);output.replaceChildren(box);draw('transit');
+}
+
+Object.assign(exports,{transitWorkbench});
+});
+__define("src/vedic/hora.js",function(exports,__require){
+const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
+const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
+function horaLongitude(value){const lon=normalizeLongitude(value),index=Math.floor(lon/30),degree=lon-index*30,first=degree<15,solar=index%2===0?first:!first;return (solar?120:90)+(degree%15)*2;}
+function calculateHora(chart){const longitude=horaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};return {...chart,varga:'D2',horaMethod:'solar-lunar',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=horaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};}
+
+Object.assign(exports,{horaLongitude,calculateHora});
+});
+__define("src/vedic/horaNarrative.js",function(exports,__require){
+const {calculateHora}=__require("src/vedic/hora.js");
+const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
+const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
+const contexts=['个人选择与主动担当','收入、资源与价值积累','技能、交流与持续练习','家庭、居住与生活基础','创造、兴趣与教育投入','工作任务、服务与习惯','合作、客户与共同约定','共享资金、风险与共同承担','学习、专业判断与长期原则','事业职责与成果呈现','团队、支持网络与收益','幕后投入、支出与精力恢复'];
+const paths=[
+ ['主动担当形成回报','收入与个人判断、主动推动和独立承担联系较近。能够亲自负责一项任务、建立个人专业信誉，可能比只等待外部安排更符合这条线索。'],
+ ['在已有资源上持续积累','收入主星回到资源领域，能力定价、资源保存与重复产出容易成为重点。财富经营更需要看已经掌握的条件怎样持续产生价值。'],
+ ['通过技能与表达建立收入','第3宫强调练习、表达、传播与主动尝试。收入连接这里时，技能需要经过反复使用，并通过作品、交流或服务让别人了解，才有机会形成回报。'],
+ ['生活基础参与资源积累','家庭支持、居住环境与稳定基础可能参与资源安排。这里需要区分来自生活条件的支持，与自己能够持续经营的收入能力。'],
+ ['创造与判断参与价值形成','创造、规划、教育与兴趣投入可能参与收入路径。重点在于创意能否形成作品或方法；这一配置本身不意味着投机必然获利。'],
+ ['通过任务与服务积累回报','收入更容易与具体任务、服务质量和解决实际问题联系起来。持续交付、专业熟练度与执行效率，是比单次灵感更直接的积累条件。'],
+ ['合作与客户关系连接收入','收入路径与一对一合作、客户需要和共同约定有关。专业能力怎样被客户理解、合作中怎样分工，会影响价值能否形成现实回报。'],
+ ['共同资源需要深度经营','收入连接共享资源、复杂变化与深层研究。可能涉及共同资金、研究或处理复杂问题，但收益与责任交织，需要辨明哪些资源属于自己、哪些需要共同承担。'],
+ ['知识与专业判断形成价值','学习、指导与专业原则参与收入路径。知识需要形成别人可以理解和使用的判断，教育、专业服务或长期学习成果可能成为价值的载体。'],
+ ['职责与职业成果连接回报','收入与职业位置、职责和成果呈现联系较强。承担什么工作、形成什么成果，以及成果怎样被评价，会共同影响能力能否获得回报。'],
+ ['通过支持网络扩大成果','收入连接团队、共同目标与支持网络。可信的协作和持续的成果，可以让个人能力进入更大的交换范围；连接数量本身并不等于收益。'],
+ ['幕后能力需要找到现实出口','收入连接幕后准备、独处研究和支出安排。深度准备可能形成能力，但若长期停留在内部投入，回报也容易难以看见；需要找到让成果进入现实服务或作品的出口。']
+];
+const skills={Sun:'负责方向、组织推进与承担核心职责',Moon:'理解需要、照顾与回应变化',Mars:'执行、技术实践与主动解决问题',Mercury:'写作、分析、信息整理与沟通',Jupiter:'教学、写作、咨询或知识服务',Venus:'设计、审美、协调与关系服务',Saturn:'长期训练、流程建设与稳定交付'};
+function horaNarrative(chart,d=calculateHora(chart)){
+ const by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+ const name=p=>GRAHA_METADATA[p.name].chineseName,hora=p=>p.sign==='Leo'?'太阳时分':'月亮时分';
+ const second=by[getRashiMetadata(chart.houses[1].sign).ruler],eleventh=by[getRashiMetadata(chart.houses[10].sign).ruler],source=old[second.name];
+ const companions=chart.grahas.filter(p=>p.bhava===source.bhava&&p.name!==source.name),sameLord=second.name===eleventh.name;
+ const saturnTogether=companions.some(p=>p.name==='Saturn'),jupiterTogether=source.name==='Jupiter'||companions.some(p=>p.name==='Jupiter');
+ const expense=old[getRashiMetadata(chart.houses[11].sign).ruler],gain=old[eleventh.name];
+ const evidence=p=>`${name(p)}：D1${getRashiMetadata(old[p.name].sign).chineseName}第${old[p.name].bhava}宫 · D2${hora(p)}`;
+ const earning=[
+ `**第2宫代表可支配资源，第11宫代表收益与成果**。${sameLord?`两者都由${name(second)}掌管，而它落在本命**第${source.bhava}宫**，收入与收益因此连接到同一条路径：**${contexts[source.bhava-1]}**。`:`第2宫主星${name(second)}落本命**第${source.bhava}宫**，收入连接到**${contexts[source.bhava-1]}**；第11宫主星${name(eleventh)}落第${gain.bhava}宫，收益进一步联系到${contexts[gain.bhava-1]}。`}`,
+ `${paths[source.bhava-1][1]}${name(second)}代表${GRAHA_METADATA[second.name].basicMeaning}，因此可以把这条路径进一步落实到**${skills[second.name]}**这类能力。它们是能够探索的表达方向，需要结合已有经验，而不是唯一的职业答案。`,
+ sameLord?`因为收入与收益由同一颗星连接，**怎样形成价值与怎样扩大成果是同一条链条**。${source.bhava===3?'一项技能经过练习，整理成作品或方法，再通过表达与传播被别人使用，才可能从个人能力变成持续回报。':`在${contexts[source.bhava-1]}中形成的能力，需要能被持续使用；收益扩大也依赖这份能力是否具有可靠的实际用途。`}`:`收益主星${name(eleventh)}落第${gain.bhava}宫，说明能力形成以后，还要通过**${contexts[gain.bhava-1]}**让成果得到支持或回收。收入路径与回收路径是否衔接，是这两颗主星共同提出的问题。`
+ ];
+ const accumulation=[
+ companions.length?`收入主星${name(second)}并非单独运作：**${companions.map(name).join('、')}与它同在第${source.bhava}宫**。${companions.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}，使${contexts[source.bhava-1]}同时承载不同的需要。`:`本命收入主星${name(second)}所在的第${source.bhava}宫没有其他九曜同宫。其星座为**${getRashiMetadata(source.sign).chineseName}**，${getRashiMetadata(source.sign).keywords.join('、')}的表达影响这份能力怎样被使用。`,
+ saturnTogether&&jupiterTogether?'**木星希望拓展，土星要求训练、结构与持续承担**。两者同宫时，增长需要有可以反复使用的方法作为支撑；学习和尝试若能逐渐整理成专业流程，才更容易积累。拉扯在于：想同时开展更多事情，却也要承担打磨和维持每项工作的成本。':source.name==='Saturn'||saturnTogether?'这里有土星参与，积累更需要时间、训练与稳定交付。责任可以帮助形成专业能力，也可能占满投入；值得分清哪些承担能沉淀经验，哪些只是重复消耗。':`**${getRashiMetadata(source.sign).chineseName}**强调${getRashiMetadata(source.sign).basicQualities.join('、')}。这使收入能力带有自己的节奏：${getRashiMetadata(source.sign).element==='Fire'?'主动尝试能够打开路径，但尝试之后也需要完成和复盘。':getRashiMetadata(source.sign).element==='Earth'?'重复练习与可使用的成果有助于积累，条件改变时也需要调整原有方式。':getRashiMetadata(source.sign).element==='Air'?'信息交换与理解他人需要能促进价值形成，但想法还需要有具体交付。':'感受与回应需要能参与价值形成，也需要安排自己的精力与边界。'}`,
+ `第12宫与支出、幕后投入有关，其宫主星**${name(expense)}落本命第${expense.bhava}宫**，把成本连接到${contexts[expense.bhava-1]}。${expense.bhava===source.bhava?'它与收入主星落在同一宫，意味着同一领域既可能形成回报，也会要求投入；收入增加和资源留下来并不总是同步。':'因此，收入投入与资源消耗来自不同联系，二者需要分别理解。'}`
+ ];
+ return {overview:[`这张盘的财富主线是**${paths[source.bhava-1][0]}**。${sameLord?`收入与收益由同一颗${name(second)}连接，下面将它们合并展开。`:`收入主星${name(second)}与收益主星${name(eleventh)}分别连接能力形成和成果回收。`}`, '本页D2采用太阳—月亮时分法，星体只归入狮子座或巨蟹座。下面先用D1的财富主星解释实际路径，再以D2归属补充；时分数量不作为贫富评分。'],cards:[
+ {house:2,importance:10,stars:5,title:'财富路径 · '+paths[source.bhava-1][0],evidence:'D1第2宫主星'+evidence(second)+(sameLord?' · 同时掌管第11宫':' · 第11宫主星'+evidence(eleventh)),paragraphs:earning},
+ {house:source.bhava,importance:8,stars:4,title:'积累条件 · '+(saturnTogether&&jupiterTogether?'拓展需要长期训练作支撑':source.name==='Saturn'||saturnTogether?'持续承担怎样沉淀为能力':'让投入形成可以重复使用的成果'),evidence:`D1第${source.bhava}宫：${[source,...companions].map(name).join('、')} · 第12宫主星${name(expense)}第${expense.bhava}宫`,paragraphs:accumulation},
+ {house:1,importance:6,stars:3,title:'D2补充 · '+(second.sign===by.Saturn.sign?'资源的形成与保存需要同向配合':'主动建设与资源保存需要兼顾'),evidence:[second,by.Saturn,by.Venus].filter((p,i,ps)=>ps.findIndex(q=>q.name===p.name)===i).map(evidence).join(' · '),paragraphs:[
+ `${name(second)}在D2归入**${hora(second)}**。${second.sign==='Leo'?'太阳时分象征主动承担与价值表达，可以补充前面所说的收入路径：自己的能力需要有清楚的表达和实际行动。':'月亮时分象征支持与资源保存，可以补充前面所说的收入路径：能力投入也需要得到稳定条件的支持。'}`,
+ `土星归入**${hora(by.Saturn)}**，金星归入**${hora(by.Venus)}**。${second.sign!==by.Saturn.sign?'收入主星与土星的归属不同，可以把它理解为主动拓展与维持稳定之间需要协调；这种协调仍要回到本命同宫、落宫和现实投入去核对。':'收入主星与土星归属相同，但回报形成与持续承担仍是不同需要，不能仅凭相同归属判断结果。'}金星补充满足与价值偏好，资源增长以后怎样使用，也会影响积累是否留下来。`,
+ '这套D2归属能补充资源表达，却不能单独确定收入来源、财富金额或发财日期。前两项中的宫主联系与同宫关系，才是这里具体财富路径的主要依据。']}
+ ]};
+}
+
+Object.assign(exports,{horaNarrative});
+});
+__define("src/vedic/dasamsa.js",function(exports,__require){
+const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
+const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
+function dasamsaLongitude(value){const lon=normalizeLongitude(value),sign=Math.floor(lon/30),degree=lon-sign*30,part=Math.floor(degree/3),start=sign+(sign%2===0?0:8);return normalizeLongitude((start+part)*30+(degree-part*3)*10);}
+function calculateDasamsa(chart){const longitude=dasamsaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};return {...chart,varga:'D10',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=dasamsaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};}
+
+Object.assign(exports,{dasamsaLongitude,calculateDasamsa});
+});
+__define("src/vedic/dasamsaNarrative.js",function(exports,__require){
+const {calculateDasamsa}=__require("src/vedic/dasamsa.js");
+const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
+const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
+const field=['主动判断与个人担当','资源、报酬与能力积累','表达、技能练习与信息交流','工作基础、环境与稳定支持','创造、规划与独立判断','日常任务、服务与竞争','客户、合作与协商','研究、共享资源与变化处理','学习、指导与专业原则','职责、职业位置与成果呈现','团队、支持网络与成果回收','幕后准备、独立研究与精力恢复'];
+const action=['明确自己能决定和承担的部分','让工作成果与报酬条件有清楚的对应','积累能展示的作品、文档与沟通能力','建立可以持续工作的环境与支持','将想法整理为能执行的方案','改善任务流程，兼顾质量与投入','说清客户期待、合作分工与交付标准','为复杂任务保留研究与核对的时间','通过学习与指导形成稳定的专业判断','明确职责、评价标准和成果归属','经营可信的合作网络，追踪实际成果','为准备、复盘和休息留出时间'];
+const subtitles=['让主动担当形成专业位置','让能力与现实回报相接','靠表达与技能打开工作路径','先建立稳定的工作基础','把创意落实为可执行的方案','在任务与服务中积累能力','通过合作与客户关系落实事业','用深度研究应对复杂变化','让学习与专业原则支撑方向','把职责做成看得见的成果','让团队支持形成实际收获','幕后准备也是专业的一部分'];
+function dasamsaNarrative(chart,d=calculateDasamsa(chart)){
+ const by=Object.fromEntries(d.grahas.map(p=>[p.name,p])),old=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+ const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
+ const lord=h=>by[getRashiMetadata(d.houses[h-1].sign).ruler],career=lord(10),self=lord(1),natalCareer=by[getRashiMetadata(chart.houses[9].sign).ruler];
+ const evidence=p=>`${name(p)}：D1${sign(old[p.name])}第${old[p.name].bhava}宫 → D10${sign(p)}第${p.bhava}宫`;
+ const same=p=>old[p.name].sign===p.sign?`${name(p)}在D1与D10都落${sign(p)}，${getRashiMetadata(p.sign).keywords.join('、')}的表达保持连续，可以成为职业发展的稳定线索。`:'';
+ const occupants=d.grahas.filter(p=>p.bhava===10),daily=lord(6),gains=lord(11);
+ const cards=[
+ {house:10,stars:5,importance:12,title:'事业主线 · '+subtitles[career.bhava-1],evidence:'D10第10宫主星'+evidence(career),paragraphs:[
+ `**第10宫关联职业职责与社会成果**。在这张D10里，它的宫主星${name(career)}落第${career.bhava}宫，把事业的落实连接到**${field[career.bhava-1]}**。${name(career)}代表${GRAHA_METADATA[career.name].basicMeaning}，这份能力需要通过具体工作被看见。`,
+ `D1第10宫的宫主星是**${name(natalCareer)}**，它在D1落第${old[natalCareer.name].bhava}宫，在D10落第${natalCareer.bhava}宫。原先与${field[old[natalCareer.name].bhava-1]}有关的职业线索，在专业活动中进一步联系到**${field[natalCareer.bhava-1]}**。${career.name===natalCareer.name?'两盘第10宫由同一颗星掌管，职业方向和实际职责有明确的共同连接。':'D1与D10的第10宫由不同主星掌管，选择方向与实际承担工作时，需要同时照顾这两层需要。'}`,
+ occupants.length?`D10第10宫有${occupants.map(p=>`**${name(p)}**`).join('、')}。${occupants.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}。这些需要容易进入职责和成果呈现，值得在岗位分工中明确各自的作用。`:`D10第10宫没有九曜直接落入，事业仍可通过宫主星的联系展开。当前更值得着手的是**${action[career.bhava-1]}**。`]},
+ {house:1,stars:4,importance:9,title:'专业能力 · '+subtitles[self.bhava-1],evidence:'D10命主星'+evidence(self),paragraphs:[
+ `你怎样参与工作，可以从**D10命主星${name(self)}**看起。它落第${self.bhava}宫，意味着个人投入与${field[self.bhava-1]}联系较近。${career.name===self.name?'它也掌管D10第10宫，个人担当与职业职责因此由同一颗星连接；这里补充的是怎样发挥能力，而不是另一条事业方向。':''}`,
+ `本命${name(self)}在D1第${old[self.name].bhava}宫，原本参与${field[old[self.name].bhava-1]}；到D10第${self.bhava}宫，这些能力可以用于${field[self.bhava-1]}中的专业任务。${same(self)}`,
+ `培养这份能力时，可以**${action[self.bhava-1]}**。让经验沉淀为作品、流程或可靠的交付，比只依赖一次表现更能支持持续发展。`]},
+ {house:6,stars:4,importance:8,title:'工作方式 · 把日常任务做得可以持续',evidence:'D10第6宫主星'+evidence(daily)+' · 土星第'+by.Saturn.bhava+'宫',paragraphs:[
+ `职业方向最终要进入日常任务。D10第6宫主星**${name(daily)}落第${daily.bhava}宫**，使任务、服务与竞争连接到${field[daily.bhava-1]}。工作中可以留意：时间花在哪里，哪些环节需要持续练习，以及遇到阻力时怎样调整方法。`,
+ `土星代表持续承担与边界，在D10落**第${by.Saturn.bhava}宫**，让${field[by.Saturn.bhava-1]}成为需要长期经营的一部分。水星落第${by.Mercury.bhava}宫，则把沟通、分析与信息处理带到${field[by.Mercury.bhava-1]}。责任是否清楚、信息是否一致，会影响实际执行。`,
+ `可以先**${action[daily.bhava-1]}**，再核对投入是否能够长期维持。可靠的工作方式需要质量、节奏与边界一起配合。`]},
+ {house:11,stars:3,importance:7,title:'成果与回报 · 让付出形成可确认的收获',evidence:'D10第11宫主星'+evidence(gains),paragraphs:[
+ `D10第11宫关联职业成果与支持网络，它的宫主星**${name(gains)}落第${gains.bhava}宫**，把收获连接到${field[gains.bhava-1]}。这里的收获可以是项目完成、认可、合作机会或报酬，需要和实际工作条件一起看。`,
+ `第2宫主星${name(lord(2))}落D10第${lord(2).bhava}宫，补充资源与报酬的联系；第7宫主星${name(lord(7))}落第${lord(7).bhava}宫，补充客户与合作的联系。${lord(2).name===gains.name?'资源与成果由同一颗星连接，工作的价值怎样转成现实回报值得谈清。':'能力形成、成果被认可与报酬落实，是相关但需要分别确认的环节。'}`,
+ `值得**${action[gains.bhava-1]}**，并说清评价标准、交付内容和回报条件。D10不单独确定职位、收入金额或升职日期；具体阶段仍需要结合D1、大运与现实机会。`]}
+ ];
+ return {overview:[`这张D10的事业主线连接着**${field[career.bhava-1]}**，个人能力的投入则连接着**${field[self.bhava-1]}**。下方从职业方向、专业能力、工作方式与成果回报展开，并对照D1中的相关主星。`,'D10由出生时刻计算，重点关注职业活动与社会成果。星级表示阅读顺序；大运日期沿用原来的出生月亮周期。'],cards};
+}
+
+Object.assign(exports,{dasamsaNarrative});
+});
+__define("src/vedic/navamsa.js",function(exports,__require){
+const {normalizeLongitude,splitLongitude}=__require("src/vedic/zodiac.js");
+const {wholeSignHouses,bhavaForSign}=__require("src/vedic/houses.js");
+function navamsaLongitude(longitude){return normalizeLongitude(longitude*9);}
+function calculateNavamsa(chart){
+ const longitude=navamsaLongitude(chart.lagna.siderealLongitude),lagna={...splitLongitude(longitude),siderealLongitude:longitude};
+ return {...chart,varga:'D9',lagna,houses:wholeSignHouses(lagna.signIndex),grahas:chart.grahas.map(p=>{const transformed=navamsaLongitude(p.siderealLongitude),position=splitLongitude(transformed);return {...p,...position,siderealLongitude:transformed,bhava:bhavaForSign(position.signIndex,lagna.signIndex)};})};
+}
+
+Object.assign(exports,{navamsaLongitude,calculateNavamsa});
+});
+__define("src/vedic/navamsaNarrative.js",function(exports,__require){
+const {calculateNavamsa}=__require("src/vedic/navamsa.js");
+const {GRAHA_METADATA}=__require("src/vedic/metadata/grahas.js");
+const {getRashiMetadata}=__require("src/vedic/metadata/rashis.js");
+const context=['自主选择与边界','收入、安全感与资源积累','表达、学习与日常交流','家庭、居住与情绪归属','创造、兴趣与教育投入','日常分工、服务与习惯','一对一沟通与共同承诺','共享资金、信任与共同承担','信念、学习与未来方向','现实责任、工作安排与社会角色','朋友、共同目标与支持网络','独处、休息与幕后付出'];
+const practice=['保留个人空间，讲清彼此的边界','谈清收入、支出与安全感需要','及时沟通细节，避免靠猜维持默契','商量居住安排、家庭分工与照顾方式','给共同兴趣、创造和教育留出投入','把日常分工与休息安排成可以持续的习惯','定期确认承诺与预期，给彼此回应的机会','说清共同资金与责任，逐步建立信任','讨论彼此的信念与未来方向','协调工作、时间与责任，而不是只说会照顾对方','保留朋友感与共同目标，也尊重各自的社交连接','允许独处与恢复，并让幕后付出被看见'];
+const heading=['关系需要保留自主空间','安全感需要共同建设','沟通细节影响相处','归属感要落到共同生活','共同兴趣让关系有生命力','稳定来自日常分工','承诺需要持续沟通','信任需要明确共同承担','共同方向比一时默契更重要','喜欢需要落实为责任','朋友感支撑长期连接','亲近也需要独处空间'];
+function navamsaNarrative(chart,d9=calculateNavamsa(chart)){
+ const by=Object.fromEntries(d9.grahas.map(p=>[p.name,p])),birth=Object.fromEntries(chart.grahas.map(p=>[p.name,p]));
+ const name=p=>GRAHA_METADATA[p.name].chineseName,sign=p=>getRashiMetadata(p.sign).chineseName;
+ const ascLord=by[getRashiMetadata(d9.lagna.sign).ruler],ruler=by[getRashiMetadata(d9.houses[6].sign).ruler],venus=by.Venus,jupiter=by.Jupiter;
+ const positions=p=>`${name(p)}：D1${sign(birth[p.name])}第${birth[p.name].bhava}宫 → D9${sign(p)}第${p.bhava}宫`;
+ const bridge=p=>{const a=birth[p.name];return a.bhava===p.bhava?`**${name(p)}在两盘都落第${p.bhava}宫**，${context[p.bhava-1]}这条线索被重复强调。进入长期关系后，这份需要仍然值得被双方理解，并落实为共同的安排。`:`D1里的${name(p)}落**第${a.bhava}宫**，原先的表达背景是${context[a.bhava-1]}；D9中它来到**第${p.bhava}宫**，长期相处更需要面对**${context[p.bhava-1]}**。原本用于个人生活的能力，也需要参与双方的协商与共同承担。`;};
+ const same=p=>p.sign===birth[p.name].sign?`${name(p)}在两盘都落**${sign(p)}**，${getRashiMetadata(p.sign).keywords.join('、')}的表达保持一致。两盘同星座称为同分；这里意味着上述表达具有连续性。`:'';
+ const occupants=d9.grahas.filter(p=>p.bhava===7);
+ const real=[venus,by.Mercury,by.Saturn].filter(p=>[2,4,10].includes(p.bhava));
+ const realLead=real[0]||venus;
+ const anchors=[ruler,venus,jupiter,ascLord].filter((p,i,ps)=>ps.findIndex(q=>q.name===p.name)===i);
+ const echoes=anchors.filter(p=>p.sign===birth[p.name].sign||p.bhava===birth[p.name].bhava);
+ const cards=[
+ {house:7,importance:10,stars:5,title:'长期关系 · '+heading[ruler.bhava-1],evidence:`D9第7宫${getRashiMetadata(d9.houses[6].sign).chineseName} · 宫主星${positions(ruler)}`,paragraphs:[
+ `**第7宫与长期伴侣、共同承诺有关**，其宫主星${name(ruler)}连接着关系怎样落实。${ruler.bhava===7?`宫主星又回到第7宫，让一对一相处本身成为关系的核心。${ruler.name==='Mercury'?'水星代表思考与交流，双方怎样说清需要、讨论分工、修正预期，会直接参与关系的经营。':'双方怎样表达需要与回应承诺，是值得持续观察的重点。'}`:`宫主星落第${ruler.bhava}宫，提示承诺的落实需要经过${context[ruler.bhava-1]}。关系能否走稳，可以从双方怎样共同处理这些实际需要来理解。`}`,
+ bridge(ruler),
+ occupants.length?`D9第7宫有${occupants.map(p=>`**${name(p)}**`).join('、')}参与。${occupants.map(p=>`${name(p)}带来${GRAHA_METADATA[p.name].basicMeaning}`).join('；')}。双方在表达这些需要时，既要让自己被理解，也需要给对方回应的空间。`: `第7宫没有九曜直接落入，宫主星仍把关系连接到具体生活。承诺的经营，可以从双方怎样回应这些生活需要开始。`,
+ `日常相处中，值得**${practice[ruler.bhava-1]}**。${same(ruler)}`]},
+ {house:realLead.bhava,importance:8,stars:4,title:'关系中的现实生活 · '+(['亲近与个人空间怎样兼顾','把共同开支和安全感说清','让日常交流成为习惯','共同生活需要安心的归属','给共同兴趣留出时间','日常分工需要可持续','把彼此的期待落实为安排','共同资金与信任需要透明','未来计划需要共同确认','工作与关系都需要时间','朋友和伴侣之间保留连接','让休息与幕后付出被看见'][venus.bhava-1]),evidence:[venus,...real.filter(p=>p.name!=='Venus')].map(positions).join(' · '),paragraphs:[
+ ruler.name==='Venus'?`**金星同时是D9第7宫主星**，关系的承诺与亲近感因而连接到同一颗星。它落第${venus.bhava}宫，意味着共同生活里也要照顾${context[venus.bhava-1]}。这份需要怎样落实，可以从日常安排看出来。`:`**金星代表吸引、亲近与价值选择**，也关系到双方怎样感到被珍惜。${bridge(venus)}关系中的满足感，需要在共同生活中得到具体回应。`,
+ ['亲近不必要求双方时时同步。例如独自做决定的范围、需要陪伴的时刻、各自保留的兴趣，都可以提前谈清。**个人空间得到尊重，才更容易主动靠近对方。**','共同生活会让收入、消费习惯和安全感变得具体。哪些开支共同承担，哪些资源各自保留，遇到变化时怎样商量，都值得建立清楚的约定。','很多误解来自消息不完整或默认对方知道。时间安排、临时变化和没有说出口的不舒服，都可以及时交流，让沟通成为日常而非冲突后的补救。','居住环境、与家人的距离、照顾彼此的方式，会影响双方是否感到安心。共同生活的基础，是让各自的归属需要都有位置。','共同生活也需要乐趣。兴趣、创作、一起学习或教育投入，可以成为持续连接的来源；喜欢的事情值得在忙碌之外保留时间。','家务、任务、休息和身体状态，是关系每天都要面对的内容。将分工安排得可以持续，并允许双方根据状态调整，比默默承担更容易保持平衡。','约定怎样相处、怎样处理分歧、哪些决定需要一起做，可以减少彼此猜测。承诺需要在这些具体安排里被反复确认。','共享资金、隐私和脆弱感都需要信任。承担多少、哪些信息必须透明、遇到困难怎样回应，可以逐步谈清，而不必一次交出所有边界。','学习、远行与未来计划可能成为共同生活的重要部分。双方是否愿意支持彼此的发展，以及方向不同时怎样协商，值得认真讨论。','工作时间、职业变动和共同责任可能影响相处。彼此是否可靠，会体现在答应的事情能否做到，以及忙碌时是否仍为关系留出时间。','朋友圈、共同目标与支持网络，可以给关系带来连接。经营共同兴趣时，也需要尊重各自的社交生活，让朋友感延续到长期相处。','独处、恢复精力和没有被看见的付出，也会影响亲近感。需要休息时可以明说，承担幕后事务时也值得被理解与回应。'][venus.bhava-1],
+ real.filter(p=>p.name!=='Venus').length?`还有${real.filter(p=>p.name!=='Venus').map(p=>`**${name(p)}在D9第${p.bhava}宫**`).join('、')}参与共同资源、家庭或责任安排。${real.filter(p=>p.name!=='Venus').map(p=>p.name==='Saturn'?'土星提示责任和界限需要持续执行':'水星提示计划与分工需要说清并及时调整').join('；')}。`: `落实这些安排时，双方可以确认**哪些需要共同承担，哪些仍由个人决定**。当生活条件变化时，约定也可以重新商量。`
+ ]},
+ {house:jupiter.bhava,importance:7,stars:4,title:'成熟后的价值选择 · '+(['让自主判断进入承诺','让成长形成可以共享的资源','把理解变成能说清的话','让信念支持家庭归属','把积累投入创造与兴趣','让原则经得起日常实践','在关系中协商共同原则','用信任承接共同资源','寻找愿意共同走的方向','把价值落实为持续承担','把个人成长连接到共同目标','给反思与恢复留下位置'][jupiter.bhava-1]),evidence:positions(jupiter)+(ascLord.name!=='Jupiter'?' · D9命主星'+positions(ascLord):''),paragraphs:[
+ `**木星代表成长、判断与价值原则**，它关系到你愿意为什么持续投入。${bridge(jupiter)}${birth.Jupiter.bhava===2&&jupiter.bhava===5?'这份积累可以进一步投入到**创造、兴趣和教育**之中；有子女时，也可能表现为对子女成长的投入。资源的意义，不只是拥有多少，还包括它能支持什么样的生活。':`你积累的理解和能力，可以进一步用于${context[jupiter.bhava-1]}中的具体选择，让认可的原则有实际的落点。`}`,
+ ascLord.name==='Jupiter'?`木星也是D9的命主星，因此这条价值线索同时连接着你怎样参与长期承诺。${same(jupiter)}`:`D9命主星是**${name(ascLord)}**，落第${ascLord.bhava}宫，进一步把个人参与连接到${context[ascLord.bhava-1]}。当你认为某件事值得坚持时，也需要在这一方面留出时间与行动，使认可的价值和实际投入相配。${same(jupiter)}`,
+ `金星关系到彼此相处是否满足，木星关系到双方认为什么值得坚持。金星在这张D9中连接着**${context[venus.bhava-1]}**；木星则连接着**${context[jupiter.bhava-1]}**。长期关系既需要舒服的相处，也需要共同认可的方向。讨论具体安排时，可以同时照顾当下的需要和未来愿意承担的责任。`]},
+ {house:9,importance:6,stars:3,title:'D1与D9的呼应 · 把重点连起来看',evidence:echoes.length?echoes.map(p=>`${name(p)}${p.sign===birth[p.name].sign?'同星座':''}${p.bhava===birth[p.name].bhava?'同宫位':''}`).join(' · '):'第7宫主星、金星、木星与D9命主星的联系',paragraphs:[
+ echoes.length?`在关系与价值相关的主星中，${echoes.map(p=>`**${name(p)}**`).join('、')}出现了同星座或同宫位的重复。${echoes.map(p=>p.bhava===birth[p.name].bhava?`${name(p)}重复强调${context[p.bhava-1]}`:`${name(p)}保持${sign(p)}的${getRashiMetadata(p.sign).keywords.join('、')}表达`).join('；')}。这些持续的需要进入关系后，仍需要明确表达，也需要在共同生活中得到位置。`:'上述主星在两盘中的星座与宫位没有直接重复。个人生活和长期关系中的需要因此呈现不同背景，双方需要协商怎样让这些需要互相配合。',
+ `把前面连起来，关系的经营首先涉及**${context[ruler.bhava-1]}**，金星让彼此的满足感进入**${context[venus.bhava-1]}**，木星则把长期价值连接到**${context[jupiter.bhava-1]}**。稳定的连接，需要让这些需要落实为能共同商量、持续执行的安排。`,
+ '共同生活中，可以留意三件事：承诺是否说清、付出是否被理解、未来方向是否一致。遇到分歧时，先把各自的需要说明白，再讨论怎样调整安排。']}
+ ];
+ return {overview:['长期关系中，**怎样回应承诺、安排共同生活，以及为哪些价值持续投入**，是这张D9的重点。第7宫主星、金星与木星分别连接着相处、满足感与长期方向。','D1与D9中的实际配置共同展开这些主题。星级表示阅读重点；两盘对照不对应某个固定年龄的转折。'],cards};
+}
+
+Object.assign(exports,{navamsaNarrative});
 });
 __define("src/vedic/metadata/readingGuide.js",function(exports,__require){
 const D1_READING_STEPS=[
@@ -999,6 +1206,9 @@ function createDetailReader({getReading,getInterpretation,getContextVersion}){
 Object.assign(exports,{createDetailReader});
 });
 __define("src/vedic/ui/vedicApp.js",function(exports,__require){
+const {attachWorkbench}=__require("src/vedic/ui/vargaWorkbench.js");
+const {periodControls}=__require("src/vedic/ui/dashaSelection.js");
+const {transitWorkbench}=__require("src/vedic/ui/transitWorkbench.js");
 const {calculateHora}=__require("src/vedic/hora.js");
 const {horaNarrative}=__require("src/vedic/horaNarrative.js");
 const {calculateDasamsa}=__require("src/vedic/dasamsa.js");
@@ -1017,9 +1227,10 @@ const {createDetailReader}=__require("src/vedic/ui/detailReader.js");
 const {formatDms}=__require("src/vedic/zodiac.js");
 
 const $=id=>document.getElementById(id),isoDate=value=>new Date(value).toISOString().slice(0,10);
-let selectedVarga='D1';
+let selectedVarga='D1',selectedChart,workspace,selectPeriod;
+const divisions=new Map();
 let chart=null,reading=null,interpretation=null,firstRender=true,summarySelection={type:'house',id:1};
-const reader=createDetailReader({getReading:()=>reading,getInterpretation:()=>interpretation,getContextVersion:()=>`${chart.ayanamsaMode}:${chart.input.nodeType}:${chart.ayanamsa}`});
+const reader=createDetailReader({getReading:()=>reading,getInterpretation:()=>interpretation,getContextVersion:()=>JSON.stringify([document.querySelector('.mc-person-row select')?.value,+chart.utc,chart.ayanamsaMode,chart.input.nodeType,chart.lagna.siderealLongitude])});
 
 document.querySelector('.legend').innerHTML=GRAHA_ORDER.map(name=>`<span><b>${GRAHA_METADATA[name].abbreviation}</b> ${GRAHA_METADATA[name].chineseName}</span>`).join('');
 $('readingGuide').innerHTML=`<div class="guide-grid">${D1_READING_STEPS.map((step,index)=>`<div><h3>${['一','二','三','四'][index]}、${step.title}</h3><p>${step.description}</p></div>`).join('')}</div><div class="formula">${D1_READING_FORMULA.map(item=>`<b>${item.term}</b>：${item.meaning}`).join(' × ')}</div>`;
@@ -1035,7 +1246,7 @@ function renderGrahas(){$('grahaList').innerHTML=GRAHA_ORDER.map(name=>{const it
 function renderDasha(){
  const now=new Date(),birth=new Date(chart.utc),safe=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
  const periods=chart.dasha.timeline.map(period=>{
- const isBirth=birth>=period.start&&birth<period.end,isCurrent=now>=period.start&&now<period.end;
+ const isBirth=birth>=period.start&&birth<period.end,isCurrent=now>=birth&&now>=period.start&&now<period.end;
  const p=reading.planets.find(p=>p.name===period.lord),name=p.meta.chineseName,area=themes[p.house-1],house=reading.houses[p.house-1],dispositor=reading.planets.find(x=>x.name===house.lord);
  const ruled=p.ruledHouses.map(h=>`**第${h}宫 · ${themes[h-1][0]}**`).join('、');
  const opposite=reading.planets.find(x=>x.name===(p.name==='Rahu'?'Ketu':'Rahu'));
@@ -1055,18 +1266,27 @@ function renderDasha(){
 function renderOverview(){
  const panel=$('selectionPanel');panel.classList.remove('vedic-theme-overview');panel.classList.add('vedic-varga-switch');
  panel.innerHTML='<h3>切换星盘</h3><div class="vedic-varga-buttons"><button type="button" data-varga="D1">D1 · 本命盘</button><button type="button" data-varga="D2">D2 · 财富分盘</button><button type="button" data-varga="D9">D9 · 九分盘</button><button type="button" data-varga="D10">D10 · 十分盘</button></div><p class="varga-description"></p>';
- panel.querySelectorAll('[data-varga]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.varga===selectedVarga));button.onclick=()=>{selectedVarga=button.dataset.varga;renderSelectedChart();renderOverview();renderThemes();};});
- panel.querySelector('.varga-description').textContent=selectedVarga==='D2'?'D2 · Hora。太阳—月亮时分法；查看资源积累与运用，下方显示D2解读。':selectedVarga==='D10'?'D10 · Dasamsa。查看事业与专业发展，下方显示D10解读，并与D1对照。':selectedVarga==='D9'?'D9 · Navamsa。由同一出生时刻的九曜及上升位置计算。下方显示D9九分盘解读，并与D1对照。':'D1 · Rashi。查看出生时刻的本命宫位；点击宫位或九曜可跳转下方生活主题。';
+ panel.querySelectorAll('[data-varga]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.varga===selectedVarga));button.onclick=()=>changeDivision(button.dataset.varga);});
+ panel.querySelector('.varga-description').textContent=selectedVarga==='D2'?'D2 · Hora。太阳—月亮时分法；查看资源积累与运用，下方显示D2解读。':selectedVarga==='D10'?'D10 · Dasamsa。查看事业与专业发展，下方显示D10解读，并与D1对照。':selectedVarga==='D9'?'D9 · Navamsa。由同一出生时刻的九曜及上升位置计算。下方显示D9九分盘解读，并与D1对照。':'D1 · Rashi。查看出生时刻的本命宫位；点击宫位或九曜可定位对应参数。';
+}
+function changeDivision(key){
+ if(selectedVarga===key)return;
+ selectedVarga=key;renderSelectedChart();renderOverview();renderThemes();
 }
 function renderSelectedChart(){
- const selected=selectedVarga==='D2'?calculateHora(chart):selectedVarga==='D10'?calculateDasamsa(chart):selectedVarga==='D9'?calculateNavamsa(chart):chart;
- renderNorthIndianChart($('d1Chart'),selected,selectedVarga==='D1'?{onSelectHouse:number=>openDetail('house',number),onSelectGraha:name=>openDetail('planet',name)}:{});
+ if(!divisions.has(selectedVarga))divisions.set(selectedVarga,selectedVarga==='D2'?calculateHora(chart):selectedVarga==='D10'?calculateDasamsa(chart):selectedVarga==='D9'?calculateNavamsa(chart):chart);
+ const selected=selectedChart=divisions.get(selectedVarga);
+ renderNorthIndianChart($('d1Chart'),selected,{
+   onSelectHouse:h=>workspace?workspace.show('house',h,true):selected===chart&&openDetail('house',h),
+   onSelectGraha:n=>workspace?workspace.show('planet',n,true):selected===chart&&openDetail('planet',n)
+ });
+ workspace?.update(chart,selected);
  $('d1Chart').closest('section').querySelector('h2').textContent=selectedVarga==='D2'?'D2 · 财富分盘（太阳—月亮时分法）':selectedVarga==='D10'?'D10 · 十分盘':selectedVarga==='D9'?'D9 · 九分盘':'D1 · 本命盘';
  $('lagnaSummary').textContent=`${selected.lagna.sign} ${formatDms(selected.lagna.siderealLongitude)}`;
- $('lagnaSummary').parentElement.lastChild.textContent=selectedVarga==='D2'?'。九曜集中在狮子座和巨蟹座，是本页时分法的正常结果。':selectedVarga==='D10'?'。下方显示D10事业与专业发展的解读。':selectedVarga==='D9'?'。当前显示D9九分盘，下方显示D9九分盘解读。':'。点击宫位或九曜，跳转到对应的生活主题解读。';
+ $('lagnaSummary').parentElement.lastChild.textContent=selectedVarga==='D2'?'。九曜集中在狮子座和巨蟹座，是本页时分法的正常结果。':selectedVarga==='D10'?'。下方显示D10事业与专业发展的解读。':selectedVarga==='D9'?'。当前显示D9九分盘，下方显示D9九分盘解读。':'。点击宫位或九曜，定位对应参数。';
 }
 function renderThemes(){
- const report=selectedVarga==='D2'?horaNarrative(chart):selectedVarga==='D10'?dasamsaNarrative(chart):selectedVarga==='D9'?navamsaNarrative(chart):vedicThemeNarrative(chart);let host=$('vedicThemeReading');
+ const report=selectedVarga==='D2'?horaNarrative(chart,selectedChart):selectedVarga==='D10'?dasamsaNarrative(chart,selectedChart):selectedVarga==='D9'?navamsaNarrative(chart,selectedChart):vedicThemeNarrative(chart);let host=$('vedicThemeReading');
  if(!host){host=document.createElement('section');host.id='vedicThemeReading';host.className='section vedic-theme-reading';$('result').children[0].after(host);
  for(const id of ['readingGuide','houseList','grahaList','moonName'])$(id).closest('section').hidden=true;
  const periods=$('dashaTimeline').closest('section');host.after(periods);periods.querySelector('h2').textContent='人生阶段 · 大运';periods.querySelector('p').textContent='大运是印占的人生阶段周期，不是“大好运”。每个阶段由一颗星作为主星，结合本命盘观察这一时期的生活主题。';}
@@ -1076,15 +1296,26 @@ function renderThemes(){
 }
 function render(){
   $('currentConvention').textContent=convention();$('birthSummary').textContent=`${chart.input.date} · ${chart.input.time} · ${chart.input.place||'手动坐标'}`;$('lagnaSummary').textContent=`${chart.lagna.sign} ${formatDms(chart.lagna.siderealLongitude)}`;
+  divisions.clear();
+  if(reader.snapshot().open)reader.close();
+  document.querySelector('.library-transit-output')?.replaceChildren();
   reading=buildReadingStructure(chart);interpretation=interpretChart(chart);reader.refresh();
   renderSelectedChart();renderHouses();renderGrahas();renderSummary(summarySelection.type,summarySelection.id);
-  const moon=reading.planets.find(item=>item.name==='Moon');$('moonName').textContent=moon.nakshatra;$('moonPada').textContent=`Pada ${moon.pada}`;$('moonPosition').textContent=`Moon · ${moon.rashi} ${formatDms(moon.longitude)} · ${moon.house}H`;renderDasha();renderThemes();$('result').hidden=false;
+  const moon=reading.planets.find(item=>item.name==='Moon');$('moonName').textContent=moon.nakshatra;$('moonPada').textContent=`Pada ${moon.pada}`;$('moonPosition').textContent=`Moon · ${moon.rashi} ${formatDms(moon.longitude)} · ${moon.house}H`;renderDasha();selectPeriod=periodControls($('dashaTimeline'),chart,n=>{
+    changeDivision('D1');workspace?.show('planet',n,true);
+  });renderThemes();$('result').hidden=false;
   const oldInterpretation=$('house1Interpretation');if(oldInterpretation)oldInterpretation.remove();
   if(firstRender){$('result').scrollIntoView({behavior:'smooth',block:'start'});firstRender=false;}
 }
 function calculate(event){event?.preventDefault();$('formError').textContent='';try{chart=calculateVedicChart({date:$('birthDate').value,time:$('birthTime').value,place:$('birthPlace').value,latitude:Number($('latitude').value),longitude:Number($('longitude').value),timezoneOffset:$('timezone').value},{ayanamsaMode:$('ayanamsaMode').value,nodeType:$('nodeType').value});render();}catch(error){$('formError').textContent=String(error.message||error);}}
 $('birthForm').addEventListener('submit',calculate);$('ayanamsaMode').addEventListener('change',()=>{$('settingNotice').hidden=false;calculate();});$('nodeType').addEventListener('change',calculate);$('guideToggle').addEventListener('click',()=>{$('readingGuide').hidden=!$('readingGuide').hidden;});calculate();
 window.magiccatAstrology={
+ attachWorkbench(ui){
+   workspace=attachWorkbench(ui,{change:changeDivision,period:n=>selectPeriod(n),read:h=>openDetail('house',h)});
+   workspace.update(chart,selectedChart);
+   return {clear:()=>workspace.clear(),origin:n=>{changeDivision('D1');workspace.show('planet',n,true);}};
+ },
+ transitWorkbench,
  transitInterpretation(natal,target){return vedicTransitHTML(natal,target);},
  transitPositions(natal,target){return calculateVedicTransit(natal,target).transit.grahas.map(p=>({name:GRAHA_METADATA[p.name].chineseName,longitude:p.siderealLongitude,retrograde:p.retrograde,house:p.bhava}));},
  draw(input,host){renderNorthIndianChart(host,calculateVedicChart(input,{ayanamsaMode:input.ayanamsaMode,nodeType:input.nodeType}));},

@@ -12,8 +12,15 @@ export function renderNorthIndianChart(container,chart,{onSelectHouse=()=>{},onS
     const sign=document.createElement('span');sign.className='chart-sign';sign.textContent=String(house.signIndex+1);cell.append(sign);
     if(house.house===1){const asc=document.createElement('b');asc.className='chart-asc';asc.textContent='Asc';cell.append(asc);}
     const group=document.createElement('span');group.className='chart-grahas';
-    for(const graha of grahas){const button=document.createElement('button');button.type='button';button.className='chart-graha';button.dataset.graha=graha.name;button.textContent=GRAHA_METADATA[graha.name].abbreviation+(graha.retrograde?'R':'');button.title=`${graha.name} · ${GRAHA_METADATA[graha.name].chineseName}`;button.onclick=event=>{event.stopPropagation();onSelectGraha(graha.name);};group.append(button);}
-    cell.append(group);cell.onclick=()=>onSelectHouse(house.house);cell.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelectHouse(house.house);}};frame.append(cell);
+    for(const graha of grahas){const button=document.createElement('button');button.type='button';button.className='chart-graha';button.dataset.graha=graha.name;button.textContent=GRAHA_METADATA[graha.name].abbreviation+(graha.retrograde&&(!chart.varga||chart.varga==='D1')?'R':'');button.title=`${graha.name} · ${GRAHA_METADATA[graha.name].chineseName}`;group.append(button);}
+    cell.append(group);frame.append(cell);
   }
+  frame.onclick=e=>{
+    const g=e.target.closest('[data-graha]'),h=e.target.closest('[data-house]');
+    if(g)onSelectGraha(g.dataset.graha);else if(h)onSelectHouse(Number(h.dataset.house));
+  };
+  frame.onkeydown=e=>{
+    if(e.target.matches('.chart-house')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSelectHouse(Number(e.target.dataset.house));}
+  };
   container.append(frame);return frame;
 }

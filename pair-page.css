@@ -1,3 +1,19 @@
+/* Linked Jyotish parameters on the existing single and pair workspaces. */
+body .vj-action{font:inherit;color:var(--accent);background:transparent;border:1px solid var(--line);border-radius:5px;width:auto;min-height:30px;margin:2px;padding:2px 5px;cursor:pointer}
+body .vj-selected{outline:2px solid var(--accent);outline-offset:-2px}
+.vj-facts:empty,.vj-evidence[hidden]{display:none}
+.vj-facts,.vj-evidence,.vj-period,.vj-transit output{display:block;min-width:0;overflow-wrap:anywhere}
+.vj-period{position:sticky;top:0;z-index:2;background:var(--panel);padding:4px}
+.vj-period output{display:block;font-weight:600}
+.vj-period input,.vj-evidence select{max-width:100%;min-height:32px}
+.vj-evidence p,.vj-facts p{margin:.3em 0}
+.vj-transit{min-width:0}
+.vj-transit details{max-width:100%;overflow-x:auto}
+.vj-transit .chart-paper{margin:auto}
+.vm-planet-scroll{max-width:100%;overflow-x:auto}
+.pair-evidence[data-topic=koota] .pair-scroll table{min-width:490px}
+.pair-evidence .vj-action{white-space:normal;word-break:normal}
+.pair-evidence[data-topic=koota] td:nth-child(4) button{white-space:nowrap}
 :root { --gold:#d8b66e;--gold2:#f0d899;--ink:#eee8f3;--body:#d1c5d8;--muted:#9f8cab;--line:rgba(215,182,110,.25);--vline:rgba(185,149,223,.22); }
 * { box-sizing:border-box; } body { margin:0;font-family:"Songti SC","SimSun",serif; } main { width:min(1180px,calc(100% - 40px));margin:auto;padding:80px 0 70px; }
 .hero { text-align:center;padding:12px 0 36px; }.hero h1 { font-size:42px;letter-spacing:7px;font-weight:400;margin:14px 0; }.hero p,.note { color:var(--muted);font-size:13px;line-height:1.8; }.eyebrow,.section-index { color:var(--gold);font-size:10px;letter-spacing:3px; }

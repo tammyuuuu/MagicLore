@@ -2,7 +2,7 @@ export function element(tag,text){const el=document.createElement(tag);if(text!=
 export function table(headings,rows){
   const wrap=element('div'),table=element('table');wrap.className='pair-scroll';wrap.tabIndex=0;wrap.append(table);
   const head=table.createTHead().insertRow();for(const title of headings)head.append(element('th',title));
-  const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
+  const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row){const cell=tr.insertCell();if(value?.nodeType===1)cell.append(value);else cell.textContent=value;}}
   return wrap;
 }
 export function convention(host,text){
