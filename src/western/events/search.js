@@ -1,3 +1,4 @@
+import {slowBands,minorIngressBands,candidateStart,candidateEnd} from './availability.js';
 // UTC milliseconds. Only geocentric tropical motion against fixed longitudes.
 export const DAY=86400000;
 export const arc=x=>((x+180)%360+360)%360-180;
@@ -43,6 +44,9 @@ export function searchSegment(query,from,to,longitude,onSensitive){
   const lines=[];
   function line(value,props){lines.push({value:norm(value),...props});}
   const {body,target,kinds,orbs,angles}=query;
+  const bands=query.mode==='candidate'?slowBands[body]:null;
+  const qualifiedBand=bands?.[0]??(query.mode==='minor'?minorIngressBands[body]:null);
+  const angularBand=t=>qualifiedBand??positionBand(body,t);
   const moving=body!=='Sun'&&body!=='Moon';
   if(kinds.includes('ingress'))for(let i=0;i<12;i++)line(i*30,{kind:'ingress',sign:i});
   if(kinds.includes('aspect'))for(const angle of angles){
@@ -66,12 +70,13 @@ export function searchSegment(query,from,to,longitude,onSensitive){
   // Follow the local monotone branch to the two empirical band edges.
   // A reversal, coverage edge or two-day horizon leaves that side unresolved.
   function bandExit(t,line,velocity,side){
-    const step=1800000,band=positionBand(body,t);
+    const step=1800000,band=angularBand(t);
     const distance=u=>arc(lon(u)-line)*Math.sign(velocity)*side-band;
     let previous=t;
     for(let n=1;n<=96;n++){
       const next=t+side*n*step;
       if(next<earliest+60000 || next>=latest-60000)return null;
+      if(qualifiedBand&&(next<candidateStart||next>=candidateEnd))return null;
       const nextSpeed=speed(next);
       const limit=nextSpeed*velocity<=0
         ?root(u=>speed(u),Math.min(previous,next),Math.max(previous,next)):next;
@@ -80,6 +85,23 @@ export function searchSegment(query,from,to,longitude,onSensitive){
       previous=next;
     }
     return null;
+  }
+  // Follow the same local speed branch as the displayed station or chart
+  // marker. A non-monotone flank has no single defensible endpoint.
+  function motionWindow(t,v,rising,band){
+    return [-1,1].map(side=>{
+      const displacement=u=>v(u)*rising*side;
+      let last=t;
+      for(let step=1;step<=96;step++){
+        const next=t+step*side*1800000;
+        if(next<candidateStart||next>=candidateEnd)return null;
+        if(displacement(next)<=displacement(last))return null;
+        if(displacement(next)>=band)
+          return root(u=>displacement(u)-band,Math.min(last,next),Math.max(last,next));
+        last=next;
+      }
+      return null;
+    });
   }
   function crossings(a,b,extremum){
     const start=lon(a),travel=arc(lon(b)-start);
@@ -97,10 +119,10 @@ export function searchSegment(query,from,to,longitude,onSensitive){
       const direction=Math.sign(travel);
       const velocity=speed(t);
       const near=Math.abs(velocity)<0.08;
-      const estimate=positionBand(body,t)*86400/Math.abs(velocity);
+      const estimate=angularBand(t)*86400/Math.abs(velocity);
       const data={direction:turns?0:direction,residual:diff(t),speed:velocity,near};
       if(!near && estimate>=300)data.sensitivityMinutes=Math.ceil(estimate/60);
-      if(onSensitive && !turns && (near || data.sensitivityMinutes)){
+      if(!turns && (bands || onSensitive && (near || data.sensitivityMinutes))){
         data.bandWindow=[bandExit(t,item.value,velocity,-1),bandExit(t,item.value,velocity,1)];
       }
       if(item.kind==='ingress'){
@@ -135,7 +157,11 @@ export function searchSegment(query,from,to,longitude,onSensitive){
             // this extremum on the opposite side, changing even the hit count.
             if(onSensitive && from<=t && t<to)warnNear(t,'extremum');
           }
-          if(kinds.includes('station'))add(t,h===60000?'station':'turn',{direction:Math.sign(r-l),residual:v(t),near:true});
+          if(kinds.includes('station')){
+            const data={direction:Math.sign(r-l),residual:v(t),near:true};
+            if(bands)data.bandWindow=motionWindow(t,v,data.direction,bands[h===60000?1:2]);
+            add(t,h===60000?'station':'turn',data);
+          }
         }
       }
       if(extremum!==null&&lo<extremum&&extremum<hi){crossings(lo,extremum,extremum);crossings(extremum,hi,extremum);}
@@ -143,7 +169,7 @@ export function searchSegment(query,from,to,longitude,onSensitive){
     }
   }
   function warnNear(t,reason,edge=t){
-    const band=Math.max(.005,positionBand(body,t));
+    const band=qualifiedBand??Math.max(.005,angularBand(t));
     for(const line of lines){
       if(Math.abs(arc(lon(t)-line.value))<=band && Math.abs(arc(lon(edge)-line.value))<=band){
         onSensitive(t,{reason,edge,band,angle:line.angle,kind:line.kind,value:line.value});
@@ -153,7 +179,7 @@ export function searchSegment(query,from,to,longitude,onSensitive){
   // Only inspect the two outer query boundaries. Off-range evaluations can
   // generate diagnostics, never events. Stop at the ephemeris margin.
   function inspectEdge(edge,direction){
-    const band=Math.max(.005,positionBand(body,edge));
+    const band=qualifiedBand??Math.max(.005,angularBand(edge));
     if(!lines.some(line=>Math.abs(arc(lon(edge)-line.value))<=band))return;
     warnNear(edge,'edge');
     if(!moving || Math.abs(speed(edge))>.15)return;

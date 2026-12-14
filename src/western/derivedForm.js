@@ -67,7 +67,7 @@ export function mountPair(host,spec,a,b,view){
     if(!eventSource)throw Error('请先计算有效的关系行运盘。');
     const base=eventSource();
     return {identity:[spec.family,a,b],label:spec.label+' · 外圈行运 → 内圈关系基准',zone:'+00:00',
-      time:+resolve({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),targets:base.targets,orbs:aspectOrbs(base.input)};
+      time:+resolve({...Object.fromEntries(new FormData(form)),zone:'+00:00'}),modern:document.body.dataset.pairWesternMode!=='classical',targets:base.targets,orbs:aspectOrbs(base.input)};
   },ms=>{
     resetTime();
     const wall=wallFields(new Date(ms),'+00:00');form.elements.date.value=wall.date;form.elements.time.value=wall.time;

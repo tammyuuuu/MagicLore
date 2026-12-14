@@ -23,14 +23,15 @@ with sync_playwright() as pw:
  def shot(name):p.screenshot(path=args.output/f'{engine}-{name}.png')
  def events():
   panel=p.locator('details.event-search:visible').filter(has=p.get_by_text('行运事件时间线',exact=True)).first
-  panel.locator('summary').first.click()
+  if not panel.evaluate('d=>d.open'):panel.locator('summary').first.click()
   panel.get_by_label('开始日期 UTC').fill('2024-07-01')
   panel.get_by_label('结束日期 UTC（不含）').fill('2024-10-01')
   return panel
  def run(panel):
   t=time.perf_counter()
   panel.get_by_text('搜索事件',exact=True).click()
-  try:panel.locator('li button').first.wait_for(timeout=20000)
+  timeout=120000 if panel.get_by_label('行运星体').input_value()=='group' else 20000
+  try:panel.locator('li button').first.wait_for(timeout=timeout)
   except Exception:
    print('worker status',panel.locator('[role=status]').inner_text(),'values',panel.locator('input').evaluate_all('ns=>ns.map(n=>[n.value,n.type,n.valueAsNumber])'),'errors',errors,'requests',requests[-3:],flush=True);raise
   print('search ms',round((time.perf_counter()-t)*1000),panel.locator('[role=status]').inner_text(),flush=True)
@@ -40,6 +41,17 @@ with sync_playwright() as pw:
    manage=p.get_by_role('button',name='盘型管理');manage.click()
    p.locator('[data-chart="'+key+'"] input').check();manage.click()
   item.click()
+ def search_mode(panel,mode,body,begin,end):
+  panel.get_by_label('开始日期 UTC').fill(begin)
+  panel.get_by_label('结束日期 UTC（不含）').fill(end)
+  panel.get_by_label('搜索模式').select_option(mode)
+  panel.get_by_label('行运星体').select_option(body)
+  run(panel)
+ def verify_minor(panel):
+  search_mode(panel,'minor','Ceres','2019-12-01','2020-08-01')
+  assert '谷神星' in panel.locator('li button').first.inner_text()
+  panel.locator('li button').first.click()
+  assert '已回到' in panel.locator('[role=status]').inner_text() and '黄经' in panel.locator('[role=status]').inner_text()
  p.goto(url+'index.html');p.wait_for_function('!!navigator.serviceWorker.controller',timeout=90000)
  rid=p.evaluate("""async()=>{const db=await import('./person-store.js'),a=db.getPerson('magiclore-default-20000101');const b=db.savePerson({...a,name:'事件乙',birth:{...a.birth,time:'18:00'}});return db.saveRelationship({a:a.id,b:b.id}).id}""")
  western=url+'western_web.html?mlPerson=magiclore-default-20000101'
@@ -120,6 +132,30 @@ with sync_playwright() as pw:
   form.get_by_text('下一步',exact=True).click()
   assert form.locator('[name=date]').input_value()=='2025-07-02'
  tab('对比盘 A','compareA')
+ # Exercise both layers on a real relationship chart and the joint Worker.
+ tab('组合行运盘','compositeTransit');p.locator('.derived-wheel svg').first.wait_for();panel=events()
+ p.set_viewport_size({'width':320,'height':750})
+ search_mode(panel,'candidate','group','2000-01-01','2025-01-01')
+ assert ' 至 ' in panel.locator('li p').first.inner_text()
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+ panel.locator('li button').first.click();assert '已回到' in panel.locator('[role=status]').inner_text()
+ shot('slow-candidates')
+ panel.get_by_text('搜索事件',exact=True).click()
+ panel.get_by_text('取消搜索',exact=True).click()
+ p.wait_for_timeout(250);assert panel.locator('[role=status]').inner_text()=='已取消搜索。'
+ # A brand-new browser profile has no optional decades until explicitly used.
+ assert not any('/minor/v1/' in r for r in requests)
+ p.evaluate("localStorage.setItem('magiclore_pair_wheel_v1',JSON.stringify({Ceres:true}))")
+ p.reload()
+ for key,label in [('compositeTransit','组合行运盘'),('davisonTransit','时空行运盘')]:
+  tab(label,key);p.locator('.derived-wheel svg').first.wait_for()
+  panel=events();verify_minor(panel)
+  p.locator('.derived-wheel [data-planet-name=Ceres]').first.wait_for(state='attached')
+ p.goto(western)
+ p.evaluate("localStorage.setItem('magiclore_wheel_v1',JSON.stringify({Ceres:true}))")
+ p.reload();tab('行运盘','transit');p.locator('.library-transit-output svg').first.wait_for()
+ panel=events();verify_minor(panel);shot('minor-ingress')
+ p.locator('.library-transit-output [data-planet-name=Ceres]').first.wait_for(state='attached')
  if not args.webkit:
   c=ctx.new_cdp_session(p);c.send('Network.enable');c.send('Network.setCacheDisabled',{'cacheDisabled':True})
  server.shutdown();server.server_close()
@@ -127,6 +163,14 @@ with sync_playwright() as pw:
  p.locator('body[data-mc-profile=ready]').wait_for(state='attached')
  tab('行运盘','transit');p.locator('.library-transit-output svg').first.wait_for()
  panel=events();run(panel)
+ verify_minor(panel)
+ # 2030s were never requested. No partial results after an offline preflight failure.
+ panel.get_by_label('开始日期 UTC').fill('2033-01-01')
+ panel.get_by_label('结束日期 UTC（不含）').fill('2033-08-01')
+ panel.get_by_text('搜索事件',exact=True).click()
+ panel.locator('[role=status]').filter(has_text='年代包').wait_for(timeout=45000)
+ assert not panel.locator('li button').count()
+ verify_minor(panel)
  assert not errors,errors
  print('offline search OK',engine)
  browser.close()

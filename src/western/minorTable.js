@@ -62,7 +62,7 @@ async function parse(response,year){
   return decodeMinor(match[1],year);
 }
 async function acquire(year){
-  const base=new URL('./',document.baseURI);
+  const base=new URL('./',globalThis.document?.baseURI??globalThis.location.href);
   const url=new URL('assets/ephemeris/minor/v1/'+minorManifest[year][0],base);
   if(base.protocol==='file:')return {lookup:await preview(url,year),stored:true};
   let cache;
@@ -92,6 +92,17 @@ function load(year,verify=false){
   return pending.get(year);
 }
 const recentPositions=new WeakMap();
+// Validate all required decades before publishing a partial event timeline.
+export async function eventPositions(start,end,index){
+  const tables=new Map();
+  let stored=true;
+  for(let year=decade(start);year<=decade(end);year+=10){
+    const value=await load(year);
+    tables.set(year,value.lookup);
+    stored=stored&&value.stored;
+  }
+  return {position:t=>tables.get(decade(t))(t,index),stored};
+}
 export async function positions(ms,indices){
   const {lookup,stored}=await load(decade(ms));
   let recent=recentPositions.get(lookup);

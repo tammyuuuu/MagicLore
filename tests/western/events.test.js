@@ -3,9 +3,69 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {searchSegment,DAY,arc,clipped} from '../../src/western/events/search.js';
 import {tropicalLongitude} from '../../src/vedic/astronomy.js';
+import {decodeMinor,decade} from '../../src/western/minorTable.js';
+import {minorManifest} from '../../src/western/minorVersion.js';
+import {eventKinds} from '../../src/western/events/availability.js';
 const start=Date.UTC(2024,0,1);
 const q={body:'Mercury',target:{name:'Sun',longitude:0},kinds:['aspect','ingress','station'],angles:[0],orbs:{0:1}};
 const offset=f=>t=>f((t-start)/DAY);
+test('qualification gates distinguish legacy motion, slow candidates and minor ingresses',()=>{
+ assert.deepEqual(eventKinds('regular','Saturn'),['station']);
+ assert.deepEqual(eventKinds('regular','Neptune'),[]);
+ assert.deepEqual(eventKinds('candidate','Neptune'),['aspect','ingress','station']);
+ assert.deepEqual(eventKinds('minor','Ceres'),['ingress']);
+ assert.deepEqual(eventKinds('candidate','Ceres'),[]);
+ assert.deepEqual(eventKinds('minor','Jupiter'),[]);
+});
+test('independent Swiss instants: slow windows, unresolved flanks and real minor ingresses',async()=>{
+ const fixtures=JSON.parse(readFileSync(new URL('./g32b-swiss.json',import.meta.url)));
+ for(const [body,kind,target,value,direction,reference,state] of fixtures){
+   const minor=state==='matched',year=decade(reference);
+   const angle=target===null?0:value;
+   const orb=target===359.85?0:target===78.937?1.25:target===215.498?15:5;
+   const query={body,mode:minor?'minor':'candidate',angles:[angle],orbs:{[angle]:orb},
+     kinds:[['turn','station'].includes(kind)?'station':kind==='ingress'?kind:'aspect'],target:{name:'fixed',longitude:target}};
+   let position=t=>tropicalLongitude(body,new Date(t));
+   if(minor){
+     const file=readFileSync('assets/ephemeris/minor/v1/'+minorManifest[year][0],'utf8');
+     const lookup=await decodeMinor(file.split('"')[1],year);
+     position=t=>lookup(t,['Chiron','Ceres','Pallas','Juno','Vesta'].indexOf(body));
+   }
+   const rows=searchSegment(query,reference-2*DAY,reference+2*DAY,position);
+   const [hit]=rows.filter(r=>r.kind===kind&&r.direction===direction&&(kind!=='ingress'||r.sign===value))
+     .sort((a,b)=>Math.abs(a.t-reference)-Math.abs(b.t-reference));
+   assert.ok(hit,body+' '+kind);
+   if(minor)assert.ok(Math.abs(hit.t-reference)<=300000);
+   else if(state==='unresolved')assert.ok(hit.bandWindow.includes(null));
+   else assert.ok(hit.bandWindow[0]<=reference&&reference<=hit.bandWindow[1]);
+ }
+});
+test('slow candidate windows follow both angular flanks across zero and preserve model roots',()=>{
+ const query={...q,body:'Neptune',kinds:['aspect'],orbs:{0:0}};
+ const end=start+DAY,lon=offset(x=>(359.99+.02*x)%360);
+ const plain=searchSegment(query,start,end,lon);
+ const [event]=searchSegment({...query,mode:'candidate'},start,end,lon);
+ assert.equal(event.t,plain[0].t);
+ assert.equal(event.direction,1);
+ for(const [i,t] of event.bandWindow.entries())assert.ok(Math.abs(arc(lon(t))-(i?1:-1)*.00729)<1e-8);
+});
+test('station and chart turn have velocity bands, tangency has no confirmed interval',()=>{
+ const query={...q,body:'Saturn',mode:'candidate',target:{name:'Sun',longitude:151},kinds:['aspect','station']};
+ const rows=searchSegment(query,start,start+DAY,offset(x=>150-(x-.37)**2),()=>{});
+ assert.deepEqual(rows.filter(r=>r.target).map(r=>r.kind),['touch']);
+ assert.equal(rows.find(r=>r.kind==='touch').bandWindow,undefined);
+ for(const kind of ['station','turn']){
+   const row=rows.find(r=>r.kind===kind),[left,right]=row.bandWindow;
+   assert.ok(left<row.t&&row.t<right);
+   assert.ok(Math.abs((right-left)/DAY-(kind==='turn'?.000027:.000028))<4/DAY);
+ }
+});
+test('candidate envelope remains unresolved at qualification edge',()=>{
+ const lo=Date.UTC(2000,0,1);
+ const [row]=searchSegment({...q,body:'Jupiter',mode:'candidate',kinds:['ingress']},lo,lo+DAY,t=>30+.01*(t-lo-60000)/DAY);
+ assert.equal(row.bandWindow[0],null);
+ assert.ok(row.bandWindow[1]>row.t);
+});
 test('zero crossing, window directions, exact at partition boundary and disabled orb',()=>{
  const lon=offset(x=>(359+2*x)%360);
  const scan=(a,b,orbs=q.orbs)=>searchSegment({...q,orbs},a,b,lon);

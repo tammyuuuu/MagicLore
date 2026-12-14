@@ -175,7 +175,7 @@ function installSecondaryCharts(){
     const input=window.magiccatTransitInput(),fields=readTime();
     if(view.value!=='overlay'||input.zodiac && input.zodiac!=='tropical')throw Error('事件搜索适用于回归黄道行运叠本命。');
     return {identity:[zoneKey(),input],label:'行运层 → 当前档案本命层',time:+resolveTarget(fields),zone:fields.zone,
-      targets:window.magiccatAstrology.eventTargets(input),orbs:transitAspectOrbs(input)};
+      modern:input.astrologyMode!=='classical',targets:window.magiccatAstrology.eventTargets(input),orbs:transitAspectOrbs(input)};
   },ms=>{reset();writeTime(fromInstant(new Date(ms),readTime().zone));transitForm.requestSubmit();});
   window.addEventListener('hashchange',closeEvents);
   window.addEventListener('magiccat-place-restored',closeEvents);
