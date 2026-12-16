@@ -199,7 +199,15 @@ MagicLore selected and joined these coordinates to its administrative catalogue.
 Entries labeled Wikidata use Wikidata structured data (P442 and P625) under CC0:
 https://www.wikidata.org/wiki/Wikidata:Licensing
 https://creativecommons.org/publicdomain/zero/1.0/
-Reference points are mapped by administrative code. Unresolved entries use manual input.
+Administrative reference points are selected by code or checked against the named jurisdiction.
+Entries labeled NLSC derive interior reference points from Township boundary
+(TWD97 latitude and longitude) by the Ministry of the Interior Land Surveying
+and Mapping Center, Open Government Data License version 1.0:
+https://data.gov.tw/en/datasets/7441
+https://data.gov.tw/en/license
+Boundary conversion: taiwan-atlas 1.1.0, https://github.com/dkaoster/taiwan-atlas
+MagicLore matches county and township names and derives a representative point
+inside the published geometry. No boundary geometries are bundled.
 
 Ephemerides
 Source: NASA/JPL Solar System Dynamics, Horizons System
