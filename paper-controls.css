@@ -1,0 +1,257 @@
+/* Interior workspaces share the home paper and ink. Chart palettes stay local. */
+:root {
+  --ml-lilac: #f2eafa;
+  --ml-blush: #fbf0f4;
+  --ml-cream: #fffcf6;
+  --ml-ink: #413555;
+  --ml-muted: #695e78;
+  --ml-accent: #654993;
+  --ml-edge: #ded2e7;
+  --ml-radius: 14px;
+  --ml-shadow: 0 2px 8px #6e4a8110;
+  --ml-space: 8px;
+  --ml-font: "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ml-watercolor: #f7effd url(assets/home/brand/wash.webp) center top / 1050px auto;
+  --ml-rail-width: min(100vw,560px);
+  --ml-rail-height: calc(var(--ml-rail-width) * .23255 + env(safe-area-inset-bottom,0px));
+}
+@media (min-width:600px) {
+  :root { --ml-rail-width: clamp(430px,56svh,585px); }
+}
+/* Reserve space for classic scrollbars on every route, including the home page. */
+html:has(> body.ml-app.ml-shell) {
+  scrollbar-gutter:stable;
+  background:var(--ml-watercolor);
+}
+@media (min-width:600px) {
+  html:has(> body.ml-app.ml-shell) { scrollbar-gutter:stable both-edges; }
+}
+/* Keep the sheet and rail on the same axis, independent of chart-specific page styles. */
+/* Anchor both layers to the viewport so long lists don't move the wash past the rail. */
+html:has(> body.ml-shell:not(.ml-home))::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:-1;
+  background:var(--ml-watercolor);
+}
+html body.ml-shell:not(.ml-home) {
+  max-width: var(--ml-rail-width) !important;
+  background: transparent !important;
+  padding-bottom: calc(var(--ml-rail-height) + 12px) !important;
+}
+html body.ml-shell .ml-paper-nav {
+  width: var(--ml-rail-width);
+  height: var(--ml-rail-height);
+  min-height: 0;
+  bottom: 0;
+  padding: 0 calc(var(--ml-rail-width) * .0555) calc(var(--ml-rail-width) * .03 + env(safe-area-inset-bottom,0px));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+/* Use the same canvas behind scrolled text, including the transparent paper corners. */
+html body.ml-shell .ml-paper-nav::before {
+  content:"";
+  position:absolute;
+  inset:-8px 0 0;
+  z-index:-1;
+  pointer-events:none;
+  background:var(--ml-watercolor);
+  background-position:center calc(var(--ml-rail-height) + 8px - 100dvh);
+  mask-image:linear-gradient(transparent,black 8px);
+}
+html body.ml-module .ml-paper-nav::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:url(assets/home/brand/nav-paper.webp) center top / 97.9145% auto no-repeat;
+}
+html body.ml-shell .ml-primary-rail {
+  display:block;
+  padding:0;
+  max-width:100%;
+  height:auto;
+}
+html body.ml-shell .ml-primary-rail::before {
+  background-position:center calc(23.255cqw + env(safe-area-inset-bottom,0px) + 8px - 100dvh);
+}
+html body.ml-home .ml-primary-rail {display:none;}
+html body.ml-app .ml-nav.ml-paper-nav a {
+  justify-content:flex-start;
+  gap:0;
+  padding:calc(var(--ml-rail-width) * .0375) 0 0;
+  min-height:0;
+  font:500 clamp(12px,calc(var(--ml-rail-width) * .0336),17px)/calc(var(--ml-rail-width) * .046) var(--ml-font);
+  letter-spacing:.045em;
+  color:#704fb0;
+  border:0;
+  background:none;
+}
+html body.ml-app .ml-nav.ml-paper-nav a[aria-current] {
+  color:#4f359f;
+  font-weight:600;
+  background:url(assets/home/brand/selection.webp) center calc(var(--ml-rail-width) * .01875) / 100% auto no-repeat;
+}
+html body.ml-app .ml-paper-nav a > span { font:inherit; }
+.ml-paper-nav a > img { width:calc(var(--ml-rail-width) * .075); height:auto; margin-bottom:calc(var(--ml-rail-width) * .0026); }
+body.ml-shell .pf-editor-actions, body.ml-shell .ml-toast { bottom:calc(var(--ml-rail-height) + 6px); }
+
+.ml-card, dialog.ml-overlay, .ws-header .mc-person-row:has(>.ws-person[hidden]) {
+  background:linear-gradient(115deg,var(--ml-cream),var(--ml-blush) 62%,var(--ml-lilac));
+  color:var(--ml-ink);
+  border:1px solid var(--ml-edge);
+  border-radius:var(--ml-radius);
+  box-shadow:var(--ml-shadow);
+}
+.ml-card { padding:12px; font:15px/1.65 var(--ml-font); }
+.ml-controls, .ml-time-controls, .ml-categories { display:flex; align-items:center; gap:var(--ml-space); }
+.ml-controls, .ml-time-controls { flex-wrap:wrap; }
+.ml-controls :is(button,input,select), .ml-time-controls :is(button,input,select), .ml-categories button, .ml-overlay button {
+  font:500 14px/1.4 var(--ml-font); color:var(--ml-accent); background:var(--ml-cream);
+  padding:6px 10px; border:1px solid var(--ml-edge); border-radius:9px; min-height:40px; max-width:100%;
+}
+.ml-categories { overflow-x:auto; }
+.ml-categories button { flex:none; }
+.ml-categories [aria-pressed=true], .ml-categories [aria-selected=true] { background:var(--ml-lilac); }
+.ml-reading { line-height:1.75; overflow-wrap:anywhere; }
+.ml-table { width:100%; border-collapse:collapse; }
+.ml-table :is(th,td) { padding:6px 8px; border-bottom:1px solid var(--ml-edge); text-align:start; }
+.ml-state { font:14px/1.55 var(--ml-font); color:var(--ml-muted); }
+.ml-state[role=alert] { color:#873e51; }
+dialog.ml-overlay {
+  position:fixed; inset:0; margin:auto; width:min(440px,calc(100% - 24px));
+  max-height:80vh; max-height:80dvh; padding:0; overflow:hidden;
+}
+dialog.ml-overlay[open] { display:flex; flex-direction:column; }
+dialog.ml-overlay::backdrop { background:#382a4b55; }
+.ml-overlay > header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-bottom:1px solid var(--ml-edge); }
+.ml-overlay h2 { margin:0; font:600 16px/1.5 var(--ml-font); }
+.ml-overlay-body { padding:12px; overflow:auto; overscroll-behavior:contain; }
+dialog.ml-element { width:min(340px,calc(100% - 24px)); }
+html body.ml-module .mc-person-row .mc-edit[hidden] { display:none!important; }
+html body.ml-module .ml-paper-nav a > .ml-system-icon svg {
+  width:calc(var(--ml-rail-width) * .075);
+  height:calc(var(--ml-rail-width) * .075);
+  margin-bottom:calc(var(--ml-rail-width) * .0026);
+}
+
+/* The archive controls sit directly on the watercolor paper. */
+html body.ml-module .ws-header .mc-person-row:has(>.ws-person:not([hidden])),
+html body.ml-module .ws-header .ws-pair-row {
+  border:0!important; border-radius:0; background:transparent!important; box-shadow:none!important;
+}
+html body.ml-module .ws-header .mc-person-row:has(>.ws-person:not([hidden])) > a:first-child {
+  flex:0 0 76px;
+  display:inline-flex!important; align-items:center; justify-content:flex-start; gap:2px;
+  width:auto!important; font:500 14px/1 var(--ml-font)!important;
+}
+html body.ml-module .ws-header .ws-person {
+  flex:1; max-width:min(46%,15rem); margin-inline:auto; padding:0;
+}
+html body.ml-module .ws-header :is(.ws-person,.ws-pair-person) {
+  border:1px solid var(--ml-edge); border-radius:99px;
+  background:linear-gradient(105deg,var(--ml-cream),var(--ml-lilac)); box-shadow:var(--ml-shadow);
+}
+html body.ml-module .ws-header .ws-person select {
+  text-align:center; padding-inline:12px!important; min-height:36px!important; border-radius:inherit!important;
+}
+
+html:has(dialog.ml-chart-note[open]) { overflow:hidden; }
+html body.ml-module dialog.ml-chart-note {
+  top:calc(var(--note-top) + var(--note-height) / 2); bottom:auto;
+  transform:translateY(-50%); margin:0 auto; max-height:calc(var(--note-height) - 20px);
+}
+.ml-chart-note .ml-overlay-body { display:grid; gap:10px; min-height:0; }
+.ml-chart-note .ml-note-chart { margin:0; color:var(--ml-muted); font-size:14px; }
+html body.ml-module .ml-chart-note :is(input,textarea) {
+  box-sizing:border-box; width:100%; min-width:0; border:1px solid var(--ml-edge);
+  border-radius:12px; background:var(--ml-cream); color:var(--ml-ink);
+  padding:9px 12px; font:16px/1.5 var(--ml-font);
+}
+.ml-chart-note textarea { height:clamp(7rem,28vh,16rem); resize:vertical; }
+.ml-chart-note #noteSaved { color:var(--ml-muted); }
+
+html body.ml-module select[hidden]:has(+.ml-profile-trigger) { display:none!important; }
+html body.ml-module button.ml-profile-trigger {
+  display:block; position:relative; width:100%; min-width:0; min-height:36px!important;
+  margin:0!important; padding:0 22px!important; border:0!important; border-radius:inherit;
+  background:transparent!important; color:var(--ml-ink)!important; box-shadow:none!important;
+  font:600 15px/1.3 var(--ml-font); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.ml-profile-trigger::after { content:'⌄'; position:absolute; right:8px; color:var(--ml-accent); }
+html body.ml-module .ws-pair-person .ml-profile-trigger {
+  position:absolute; inset:0; opacity:0; height:100%;
+}
+html body.ml-shell dialog.ml-profile-menu {
+  position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:5px;
+  overscroll-behavior:contain; overflow:auto; background:#fffaf4; color:var(--ml-ink);
+  border:1px solid var(--ml-edge); border-radius:14px; box-shadow:0 5px 18px #634b8325;
+}
+.ml-profile-menu::backdrop {background:transparent}
+html body.ml-shell dialog.ml-profile-menu button {
+  display:block; width:100%; min-height:36px; padding:7px 12px!important; margin:0!important;
+  border:0!important; border-radius:9px; color:var(--ml-accent)!important; background:transparent!important;
+  font:500 15px/1.45 var(--ml-font); text-align:start; overflow-wrap:anywhere; box-shadow:none!important;
+}
+html body.ml-shell dialog.ml-profile-menu button[aria-pressed=true] { background:var(--ml-lilac)!important; }
+
+/* Keep pinch zoom and native scrolling. Suppress double-tap zoom only on controls. */
+.ml-shell :is(button,a,summary,label,[role=button],[role=tab],input,select,textarea) {
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:#8860bd20;
+}
+html:has(body.ml-shell) { scroll-padding-bottom:calc(var(--ml-rail-height) + 12px); }
+html body.ml-shell :is(button,a,summary,input,select,textarea,[tabindex]):not(svg *):focus-visible {
+  outline:2px solid #926ab8; outline-offset:-2px;
+}
+html body.ml-shell :is(.ml-categories,.kw-reading,.bz-reading)[hidden] { display:none!important; }
+.ml-shell :is(.ml-categories,.ws-tabs,.pf-group-scroll) { scrollbar-width:none; }
+.ml-shell :is(.ml-categories,.ws-tabs,.pf-group-scroll)::-webkit-scrollbar { display:none; }
+.ml-overlay-body { min-height:0; scroll-padding-block:12px; }
+.ml-overlay>header { flex:none; }
+html body.ml-shell dialog.ml-overlay:not(.ml-chart-note,.ml-element) {
+  max-height:min(80dvh,calc(var(--ml-keyboard-height,100dvh) - 24px));
+  top:var(--ml-keyboard-center,50%); bottom:auto; margin-block:0; transform:translateY(-50%);
+}
+@media (pointer:coarse), (max-width:599px) {
+  html body.ml-shell.ml-shell :is(input:not([type=checkbox],[type=radio],[type=range],[type=button]),textarea,select:not(.pf-group-move)) {
+    font-size:16px!important;
+  }
+}
+html body.ml-shell :is(.ml-overlay-body,.ml-form,.nt-editor) select:not([multiple]) {
+  color:var(--ml-ink); background-color:var(--ml-cream); border:1px solid var(--ml-edge);
+  border-radius:10px; min-width:0; max-width:100%; padding:6px 8px;
+}
+html body.ml-shell :is(.ml-overlay-body,.ml-form,.nt-editor,.pe-meta,.pe-place-selects,.pb-options) select:not([multiple]){
+  appearance:none; -webkit-appearance:none; padding-inline-end:23px;
+  background-image:linear-gradient(45deg,transparent 48%,#8669ac 50% 68%,transparent 70%),
+                   linear-gradient(-45deg,transparent 48%,#8669ac 50% 68%,transparent 70%);
+  background-position:right 12px center,right 9px center;
+  background-repeat:no-repeat; background-size:5px 5px;
+}
+.ml-offline .ml-main { margin:12vh 16px; padding:20px; color:var(--ml-ink); }
+.ml-offline h1 { font-size:19px; }
+.ml-offline a.ml-primary { color:var(--ml-accent); background:var(--ml-lilac); }
+
+html body.ml-shell .ml-replay-bar {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin:6px 8px; padding:6px 12px; border-radius:18px; background:var(--ml-cream);
+  color:var(--ml-muted); font:14px/1.6 var(--ml-font);
+}
+.ml-replay-bar a,.ml-overlay .nt-replay { color:var(--ml-accent); font-weight:600; text-decoration:none; }
+html body.ml-shell dialog.ml-chart-note > header {
+  display:flex!important; flex-flow:row nowrap!important; align-items:center; justify-content:space-between; gap:8px; margin:0;
+}
+html body.ml-shell dialog.ml-chart-note > header :is(button,h2) { width:auto!important; margin:0!important; }
+html body.ml-shell dialog.ml-chart-note > header button {
+  min-height:34px; padding:4px 12px; color:var(--ml-accent); background:var(--ml-lilac); border-radius:18px;
+}
+html body.ml-shell[data-replay] :is(.kw-wheel>button,.jy-tools button,[aria-label="记录命盘笔记"],[aria-label="八字设置"],[aria-label="合盘设置"]) { visibility:hidden; }
+html body.ml-shell[data-replay] :is(.ml-nav,.ml-paper-nav) { display:none!important; }
+html body.ml-shell[data-replay] :is(.mc-person-row,.ws-pair-row,.chart-manage,.event-search) { display:none!important; }
+html body.ml-shell[data-replay] { padding-bottom:env(safe-area-inset-bottom,12px)!important; }

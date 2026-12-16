@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>关系合盘 · 星藏 MagicLore</title><script src="entry-loader.js?v=531a23f0808a3e8556aa" data-entry="relationship" fetchpriority="high" onerror="document.addEventListener('DOMContentLoaded',()=>{const p=document.querySelector('.ml-startup');p.textContent='启动失败，请检查网络。';const b=document.createElement('button');b.textContent='重新加载';b.onclick=()=>location.reload();p.append(b)})"></script>
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="pair-page.css?v=531a23f0808a3e8556aa"><link rel="icon" href="icons/icon-192.webp" type="image/webp"></head>
+<body data-mc-profile="ready" class="ml-app ml-module ml-shell mc-enabled pair-workspace">
+<main class="pair-main layout">
+<section class="pair-controls ws-header" aria-label="关系档案">
+  <div class="pair-choice ws-pair-row">
+    <a id="pairBack" href="index.html#home" aria-label="返回藏馆">返回</a>
+    <label class="ws-pair-person"><span>A</span><strong aria-hidden="true"></strong><select id="personA" aria-label="选择 A 方档案"></select></label>
+    <button type="button" id="swap" aria-label="交换 A 和 B">交换</button>
+    <label class="ws-pair-person"><span>B</span><strong aria-hidden="true"></strong><select id="personB" aria-label="选择 B 方档案"></select></label>
+    <details id="pairArchive"><summary aria-label="读取关系档案">读取</summary><div>
+      <label>读取关系档案<select id="records" aria-label="读取关系档案"></select></label>
+      <a href="index.html#profiles">打开档案管理</a>
+    </div></details>
+    <button type="button" id="save" aria-label="保存关系">保存</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <div id="chartNav"></div>
+</section>
+<p id="layers" class="ws-layer"></p><div id="result"></div><div id="matchView"></div>
+<p class="ml-startup" role="status">正在打开关系合盘…</p></main><p id="pairFeedback" class="ml-toast" role="status" hidden></p><nav class="ml-nav" aria-label="排盘体系"></nav>
+</body></html>
