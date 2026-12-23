@@ -11,7 +11,7 @@
       if(target?.matches?.('script[defer][src],link[rel=stylesheet]'))window.mlResourceFailed=true;
     },true);
   }
-  script.src=new URL(`${entry}${local?'.file':'.web'}.js?v=c7897ce8f94eb4330478`,loader.src).href;
+  script.src=new URL(`${entry}${local?'.file':'.web'}.js?v=d7224c2471b25edde325`,loader.src).href;
   script.onerror=()=>{
     const p=document.querySelector('.ml-startup')||document.createElement('p');
     p.className='ml-startup ml-warning';p.textContent=local?'启动文件未能加载，请保留完整文件夹。':'启动文件未能加载，请检查网络。';

@@ -1,9 +1,9 @@
 // L1 local candidate. All paths are relative to the registration scope.
 const base=new URL('./',self.location.href);
 const prefix='magiclore-'+encodeURIComponent(base.pathname)+'-';
-const version='L2-7e858c7c31abc83ae7d35444a234af9608a61ad408872ea4a3b5b31b40598e73',release=prefix+version;
+const version='L2-6e32239caca13f01ac78aa81f05bd2aec753902da15d8306950f8d4bac68020b',release=prefix+version;
 const core=release+'-core',runtime=release+'-visited';
-const checksum='69339f907cf5676859b605bae9ac5a263753ba2cc1e3d9eba0e4ddb6f807948b';
+const checksum='373b627770124234468cd4d399979a0e352a5d7e8d4d7ecdd2862d27c6b08fc1';
 const urlFor=name=>new URL(name,base).href;
 async function matches(response,hash){
   if(!response?.ok||response.status!==200||response.redirected)return false;
