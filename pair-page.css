@@ -809,6 +809,15 @@ html body.ml-shell[data-replay] :is(.kw-wheel>button,.jy-tools button,[aria-labe
 html body.ml-shell[data-replay] :is(.ml-nav,.ml-paper-nav) { display:none!important; }
 html body.ml-shell[data-replay] :is(.mc-person-row,.ws-pair-row,.chart-manage,.event-search) { display:none!important; }
 html body.ml-shell[data-replay] { padding-bottom:env(safe-area-inset-bottom,12px)!important; }
+
+/* iOS 主屏幕 Web App 以 black-translucent 竖屏启动时，可视视口会先比屏幕矮一个顶部安全区
+   （100dvh/100svh 都停在短视口，100vh 才是整屏高度）。仅在安装态把根高度设为 100vh，
+   iOS 会在约 1 秒内把视口长到整屏并触发 resize；Safari 标签页继续使用 100dvh。 */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html { height: 100vh; }
+  body.ml-app { min-height: 100vh; }
+  html body.ml-module { min-height: 100vh !important; }
+}
 html:has(body.bm-enabled),html:has(body[data-pair-system=bazi]){
   scrollbar-gutter:stable;background:var(--ml-watercolor)!important;
 }
